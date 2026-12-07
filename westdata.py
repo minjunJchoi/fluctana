@@ -33,12 +33,12 @@ if not os.path.exists(WEST_PATH):
     WEST_PATH = '/Users/mjchoi/Work/data/WEST/' # on local machine
 
 # clists saved in hdf5 file; each clist is read by one WestData instance (one kind of data)
-HDF5_CLIST = [['Ip'], ['Bt'], ['P_LH1-2'], ['P_ICH1-3'], ['P_Ohm'], ['ne'], ['P_rad', 'P_rad_core'],
+HDF5_CLIST = [['Ip'], ['Bt'], ['P_LH1-2'], ['N_LH1-2'], ['P_ICH1-3'], ['P_ECH'], ['P_Ohm'], ['ne'], ['P_rad', 'P_rad_core'],
               ['SECE01-25'], ['FECE01-25'], ['MC06', 'MC07', 'MC30'],
               ['DI_6561_LODIVOU18', 'DI_4341_LODIVOU18', 'WI_4009_LODIVOU18']]
 
 # cname patterns
-CH_CNAME = r'^(P_LH|P_ICH|SECE|FECE|MC)(\d+)$'      # numbered channel (e.g. P_LH1, SECE01, FECE01, MC06)
+CH_CNAME = r'^(P_LH|N_LH|P_ICH|SECE|FECE|MC)(\d+)$'      # numbered channel (e.g. P_LH1, N_LH1, SECE01, FECE01, MC06)
 VIS_CNAME = r'^([A-Za-z]+_\d{4})_([A-Za-z0-9]+)$'   # visible spectroscopy {LINE}_{LOS} (e.g. DI_4341_LODIVOU18)
 # equilibrium channels {VAR : path in equilibrium IDS}, saved by add_eq_to_hdf5() as EQ_{occ}/{VAR} channels
 EQ_CHANNELS = {'q_axis': 'global_quantities/q_axis', 'W_MHD': 'global_quantities/w_mhd',
@@ -229,6 +229,8 @@ class WestData():
                 v = getattr(v, node)
         elif cname.startswith('P_LH') or cname.startswith('P_ICH'):
             t, v = ids.antenna[ch].power_launched.time, ids.antenna[ch].power_launched.data
+        elif cname.startswith('N_LH'):
+            t, v = ids.antenna[ch].n_parallel_peak.time, ids.antenna[ch].n_parallel_peak.data
         elif cname == 'P_ECH':
             t = ids.time
             v = np.sum([beam.power_launched.data for beam in ids.beam], axis=0)
@@ -381,6 +383,8 @@ def cname_to_imas_name_occ(shot, cname, tree=None):
         imas_occ = int(tree) if tree is not None else 1 # 0 : NICE without, 1 : with polarimetry constraints (default)
     elif cname.startswith('P_LH'):
         ids_name = 'lh_antennas'
+    elif cname.startswith('N_LH'):
+        ids_name = 'lh_antennas'        
     elif cname.startswith('P_ICH'):
         ids_name = 'ic_antennas'
     elif cname == 'P_ECH':
