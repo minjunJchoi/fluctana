@@ -33,7 +33,7 @@ if not os.path.exists(WEST_PATH):
     WEST_PATH = '/Users/mjchoi/Work/data/WEST/' # on local machine
 
 # clists saved in hdf5 file; each clist is read by one WestData instance (one kind of data)
-HDF5_CLIST = [['Ip'], ['Bt'], ['P_LH1-2'], ['N_LH1-2'], ['P_ICH1-3'], ['P_ECH'], ['P_Ohm'], ['ne'], ['P_rad', 'P_rad_core'],
+HDF5_CLIST = [['Ip'], ['Bt'], ['P_LH1-2'], ['N_LH1-2'], ['P_ICH1-3'], ['P_ECH'], ['P_Ohm'], ['V_loop'], ['ne'], ['P_rad', 'P_rad_core'],
               ['SECE01-25'], ['FECE01-25'], ['MC06', 'MC07', 'MC30'],
               ['DI_6561_LODIVOU18', 'DI_4341_LODIVOU18', 'WI_4009_LODIVOU18']]
 
@@ -62,6 +62,7 @@ EQ_CNAME = r'^({:s})$'.format('|'.join(EQ_CHANNELS.keys())) # equilibrium channe
 # P_ICH1--P_ICH3  : ICRH power per antenna [W]            ic_antennas.antenna[ch].power_launched.data
 # P_ECH           : ECRH launched power [W]               ec_launchers.beam[:].power_launched.data (sum)
 # P_Ohm           : ohmic power [W]                       summary.global_quantities.power_ohm.value
+# V_loop          : loop voltage [V]                      summary.global_quantities.v_loop.value
 # P_rad           : total radiated power [W]              bolometer.power_radiated_total
 # P_rad_core      : radiated power inside LCFS [W]        bolometer.power_radiated_inside_lcfs
 # gas             : total gas injection rate              gas_injection.pipe[:].flow_rate.data (sum)
@@ -240,6 +241,8 @@ class WestData():
             t, v = ids.time, ids.power_radiated_inside_lcfs
         elif cname == 'P_Ohm':
             t, v = ids.time, ids.global_quantities.power_ohm.value
+        elif cname == 'V_loop':
+            t, v = ids.time, ids.global_quantities.v_loop.value
         elif cname == 'gas':
             t = ids.pipe[0].flow_rate.time
             v = np.sum([pipe.flow_rate.data for pipe in ids.pipe], axis=0)
@@ -391,7 +394,7 @@ def cname_to_imas_name_occ(shot, cname, tree=None):
         ids_name = 'ec_launchers'
     elif cname in ['P_rad', 'P_rad_core']:
         ids_name = 'bolometer'
-    elif cname in ['P_Ohm', 'ne', 'Ti0']:
+    elif cname in ['P_Ohm', 'V_loop', 'ne', 'Ti0']:
         ids_name = 'summary'
     elif cname == 'gas':
         ids_name = 'gas_injection'
@@ -909,21 +912,21 @@ if __name__ == "__main__":
 
 
 
-    #### Download WEST data to hdf5 file 
-    # shot_list = [57928, 57929, 57931, 57932, 57934, 57935, 57971, 57972, 57973, 57977, 57979, 57980, 57982, 57983, 58072, 58073, 58074, 58075, 58079, 58080, 58081, 58082, 58083, 58084, 58086, 58087, 58088, 58090, 58091, 65415, 65434, 65427]
-    # shot_list = [57928, 57929, 57931, 57932, 57934, 57935, 57971, 57972]
-    # shot_list = [57973, 57977, 57979, 57980, 57982, 57983, 58072, 58073]
-    # shot_list = [58074, 58075, 58079, 58080, 58081, 58082, 58083, 58084]
-    # shot_list = [58086, 58087, 58088, 58090, 58091, 65415, 65434, 65427]
-    # shot_list = [61490, 61504, 64428, 64429, 64442, 64445]
-    # shot_list = [65387]
-    # shot_list = [61506,63702]
-    shot_list = [61643,61642,61641,61506,61647,61649,61505,61640,61504,61503,61502,61508,61639]
+    # #### Download WEST data to hdf5 file 
+    # # shot_list = [57928, 57929, 57931, 57932, 57934, 57935, 57971, 57972, 57973, 57977, 57979, 57980, 57982, 57983, 58072, 58073, 58074, 58075, 58079, 58080, 58081, 58082, 58083, 58084, 58086, 58087, 58088, 58090, 58091, 65415, 65434, 65427]
+    # # shot_list = [57928, 57929, 57931, 57932, 57934, 57935, 57971, 57972]
+    # # shot_list = [57973, 57977, 57979, 57980, 57982, 57983, 58072, 58073]
+    # # shot_list = [58074, 58075, 58079, 58080, 58081, 58082, 58083, 58084]
+    # # shot_list = [58086, 58087, 58088, 58090, 58091, 65415, 65434, 65427]
+    # # shot_list = [61490, 61504, 64428, 64429, 64442, 64445]
+    # # shot_list = [65387]
+    # # shot_list = [61506,63702]
+    # shot_list = [61643,61642,61641,61506,61647,61649,61505,61640,61504,61503,61502,61508,61639]
 
-    for shot in shot_list:
-        trange = get_plasma_time(shot, verbose=1)
-        pos_range = get_plasma_time(shot, frac=0.7, verbose=1)
-        imas_to_hdf5(shot, trange=trange, t_offset=32.2, pos_trange=pos_range)
+    # for shot in shot_list:
+    #     trange = get_plasma_time(shot, verbose=1)
+    #     pos_range = get_plasma_time(shot, frac=0.7, verbose=1)
+    #     imas_to_hdf5(shot, trange=trange, t_offset=32.2, pos_trange=pos_range)
 
 
 
@@ -949,9 +952,10 @@ if __name__ == "__main__":
 
 
 
-    # ### Add selected channels to existing hdf5 file
+    ### Add selected channels to existing hdf5 file
     # shot_list = [57928, 57929, 57931, 57932, 57934, 57935, 57971, 57972, 57973, 57977, 57979, 57980, 57982, 57983, 58072, 58073, 58074, 58075, 58079, 58080, 58081, 58082, 58083, 58084, 58086, 58087, 58088, 58090, 58091]
     # shot_list.extend([65415, 65434, 65427])
     # shot_list.extend([61490, 61504, 64428, 64429, 64442, 64445])
-    # for shot in shot_list:
-    #     imas_to_hdf5(shot, trange=[0,25], t_offset=32.2, clists=[['P_rad', 'P_rad_core']])
+    shot_list = [66013, 66014, 66015, 66016, 66017, 66024, 66025, 66026, 66027, 66028, 66030, 66031, 66032, 66033]
+    for shot in shot_list:
+        imas_to_hdf5(shot, trange=[0,25], t_offset=32.2, clists=[['V_loop']])
