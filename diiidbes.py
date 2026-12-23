@@ -15,6 +15,9 @@ except ImportError:
     om = None
 
 BES_PATH = '/cscratch/share/choiminjun/bes_data/' # omega or local path
+if not os.path.exists(BES_PATH):
+    BES_PATH = '/Users/mjchoi/Work/data/DIIID/bes_data/' # on local machine
+
 
 class DiiidBes(object):
     def __init__(self, shot, clist, savedata=False):
@@ -261,11 +264,45 @@ class DiiidBes(object):
 
     def channel_position(self):
         # get self.rpos, self.zpos, self.apos
+        # from MDSplus BES tree (\bes_r, \bes_z [cm], 64 channels) if available (omega), otherwise from RPOS, ZPOS of the hdf5 file
+        # z = -\bes_z : BES_01-16 are the top row (checked with efitviewer for 203012; same sign flip in PlasmaControl/bes-edgeml)
 
         cnum = len(self.clist)
         self.rpos = np.zeros(cnum)  # R [m] of each channel
         self.zpos = np.zeros(cnum)  # z [m] of each channel
         self.apos = np.zeros(cnum)  # angle [rad] of each channel
+
+        idx = [int(cname[4:6]) - 1 for cname in self.clist]
+
+        rz = self.mds_position()
+        if rz is not None:
+            self.rpos[:] = rz[0][idx]
+            self.zpos[:] = rz[1][idx]
+        elif os.path.exists(self.fname):
+            with h5py.File(self.fname, 'r') as fin:
+                for c, i in enumerate(idx):
+                    nodeF = 'BESFU{:02d}'.format(i + 1)
+                    if nodeF in fin:
+                        self.rpos[c] = fin[nodeF].attrs.get('RPOS', 0.0)
+                        self.zpos[c] = fin[nodeF].attrs.get('ZPOS', 0.0)
+                        self.apos[c] = fin[nodeF].attrs.get('APOS', 0.0)
+
+        if np.all(self.rpos == 0):
+            print('[Warning] BES channel positions are not available (set to 0)')
+
+    def mds_position(self):
+        # (R [m], z [m]) of 64 channels from MDSplus BES tree, or None
+        if om is None:
+            return None
+        try:
+            r = om.OMFITmdsValue(server='DIII-D', treename='BES', shot=self.shot, TDI='\\bes_r', quiet=True).data()
+            z = om.OMFITmdsValue(server='DIII-D', treename='BES', shot=self.shot, TDI='\\bes_z', quiet=True).data()
+            if r is None or z is None or np.size(r) != 64 or np.size(z) != 64:
+                return None
+            return np.asarray(r, dtype=float)/100.0, -np.asarray(z, dtype=float)/100.0 # [cm] -> [m], z sign flip
+        except Exception as e:
+            print('[Warning] Failed to read BES channel positions from MDSplus: {:}'.format(e))
+            return None
 
     def expand_clist(self, clist):
         # IN : List of channel names (e.g. 'BES_10-14')

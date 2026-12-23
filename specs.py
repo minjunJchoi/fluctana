@@ -377,10 +377,18 @@ def corr_coef(XX, YY):
     return cxy.real 
 
 
-def xspec(XX, YY, win_factor):
-    val = np.abs(XX * np.conjugate(YY)).real 
+def xspec(XX, YY, win_factor, navg=1):
+    # navg : number of spectra (odd) for the moving average of XY* before abs; 1 : no average
+    # near both ends, the average is over the available spectra only
+    Pxy = XX * np.conjugate(YY)
+    if navg > 1:
+        bins, half = len(Pxy), int(navg)//2
+        c = np.concatenate([np.zeros((1, Pxy.shape[1])), np.cumsum(Pxy, axis=0)])
+        i1 = np.maximum(np.arange(bins) - half, 0)
+        i2 = np.minimum(np.arange(bins) + half + 1, bins)
+        Pxy = (c[i2] - c[i1]) / (i2 - i1)[:, None]
 
-    return val
+    return np.abs(Pxy).real
 
 
 def bicoherence(XX, YY):

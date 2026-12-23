@@ -137,7 +137,7 @@ class FluctAna(object):
                 elif 'LFS' in clist[0]:
                     D = DiiidEcei(shot=shot, clist=clist)
                 else:
-                    D = DiiidData(shot=shot, clist=clist)
+                    D = DiiidData(shot=shot, clist=clist, tree=tree)
             elif dev == 'HL-3':
                 D = Hl3Data(shot=shot, clist=clist)
             elif dev == 'WEST':
@@ -803,7 +803,8 @@ class FluctAna(object):
 
             Dtwo.val[c,:] = sp.corr_coef(XX, YY)
 
-    def xspec(self, done=0, dtwo=1, cnl='all', thres=0, fig=None, axs=None, show=1, cbar=1, **kwargs):
+    def xspec(self, done=0, dtwo=1, cnl='all', thres=0, fig=None, axs=None, show=1, cbar=1, navg=1, **kwargs):
+        # navg : number of spectra (odd) averaged around each time before abs; 1 : no average (best time resolution)
         # number of cmp channels = number of ref channels
         # add x- and y- cut plot with a given mouse input
         if 'flimits' in kwargs: flimits = kwargs['flimits']
@@ -843,7 +844,7 @@ class FluctAna(object):
             XX = Done.spdata[c,:,:]
             YY = Dtwo.spdata[c,:,:]
 
-            pdata = sp.xspec(XX, YY, win_factor)
+            pdata = sp.xspec(XX, YY, win_factor, navg=navg)
 
             pdata = np.log10(np.transpose(pdata))
 
@@ -2255,10 +2256,10 @@ def make_axes(cnum, ptype='mplot', maxcol=8, fig=None, axs=None, type='time'):
     row = math.ceil(cnum/col)
 
     if ptype == 'mplot':
-        if fig == None:
+        if fig is None:
             fig = plt.figure(facecolor='w', figsize=(4+col*2,row*3))
 
-        if axs == None:
+        if axs is None:
             axs = ['']*cnum
             for i in range(cnum):
                 if i == 0:
@@ -2271,11 +2272,11 @@ def make_axes(cnum, ptype='mplot', maxcol=8, fig=None, axs=None, type='time'):
                 else:
                     axs[i] = fig.add_subplot(row,col,i+1, **axprops)
 
-    elif ptype == 'cplot' or 'iplot':
-        if fig == None:
+    elif ptype in ('cplot', 'iplot'):
+        if fig is None:
             fig = plt.figure(facecolor='w', figsize=(5,5+int(5/23*row)))
 
-        if axs == None:
+        if axs is None:
             ax0 = fig.add_axes([0.16, 0.82, 0.65, 0.15])  # [left bottom width height]
             ax1 = fig.add_axes([0.16, 0.1, 0.65, 0.58])
             ax2 = fig.add_axes([0.85, 0.25, 0.03, 0.28])

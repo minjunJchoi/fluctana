@@ -33,5 +33,5 @@ overlap = 0.8 # finest overlap = (nfft-1.0)/nfft
 A.fftbins(nfft=nfft, window='kaiser', overlap=overlap, detrend=0, full=0)
 
 # calculate the cross power spectrogram using data sets done and dtwo; thres = threshold for significance
-A.xspec(done=0,dtwo=1,thres=0.1)
+A.xspec(done=0,dtwo=1,thres=0.1,navg=1)
 
