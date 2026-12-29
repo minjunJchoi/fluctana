@@ -7,3 +7,9 @@ examples/.ipynb_checkpoints/
 .vscode
 __pycache__
 examples/data/
+guis/*/figs/
+guis/*/data/
+
+# files written by guis/WEST/west_hcd_gui.py and west_ece_gui.py (figures: guis/*/figs/ above)
+guis/WEST/west_hcd_defaults.json
+guis/WEST/west_hcd_defaults.json.tmp
