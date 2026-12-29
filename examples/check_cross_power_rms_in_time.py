@@ -8,7 +8,7 @@ import argparse
 
 parser = argparse.ArgumentParser(description="Cross power rms in time")
 parser.add_argument("-shot", type=int, default=10186, help="Shot number")
-parser.add_argument("-trange", nargs=2, type=float, default=[15, 16], help="Time range [ms]")
+parser.add_argument("-trange", nargs=2, type=float, default=[15, 16], help="Time range [s]")
 parser.add_argument("-ref_clist", nargs='+', type=str, default=['ECEI_L1303'], help="Reference channel list")
 parser.add_argument("-cmp_clist", nargs='+', type=str, default=['ECEI_L1403'], help="Comparison channel list")
 a = parser.parse_args()

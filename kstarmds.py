@@ -77,7 +77,7 @@ class KstarMds(Connection):
         elif norm == 1:
             if verbose == 1: print('Data is normalized by trange average {:s}'.format(self.clist[0]))
         elif norm == 2:
-            if verbose == 1: print('Data is normalized by atrange average {:s}'.format(self.clist[0]))
+            if verbose == 1: print('[Warning] norm = 2 is not supported in KstarMds. Data is not normalized {:s}'.format(self.clist[0]))
 
         self.trange = trange
 

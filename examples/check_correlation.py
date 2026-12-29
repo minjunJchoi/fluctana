@@ -35,12 +35,13 @@ for shot in a.slist:
 A.fftbins(nfft=512,window='hann',overlap=0.5,detrend=0,full=1)
 
 # calculate correlation using data sets done and dtwo. results are saved in A.Dlist[dtwo].val
+fig, axs = None, None
 for dnum in range(1, len(A.Dlist), 2):   
     if a.cc:
         A.corr_coef(done=dnum - 1, dtwo=dnum)
     else:
         A.correlation(done=dnum - 1, dtwo=dnum)
     if dnum < len(A.Dlist) - 1: # before last loop
-        fig, axs = A.mplot(dnum=dnum, type='val', show=0)
+        fig, axs = A.mplot(dnum=dnum, type='val', show=0, fig=fig, axs=axs)
     else:
         A.mplot(dnum=dnum, type='val', show=1, fig=fig, axs=axs)

@@ -36,11 +36,11 @@ import stats as st
 import massdata as ms
 import filtdata as ft
 
-CM = plt.cm.get_cmap('RdYlBu_r')
-# CM = plt.cm.get_cmap('spectral')
-# CM = plt.cm.get_cmap('YlGn')
-# CM = plt.cm.get_cmap('jet')
-# CM = plt.cm.get_cmap('hot')
+CM = plt.get_cmap('RdYlBu_r')
+# CM = plt.get_cmap('spectral')
+# CM = plt.get_cmap('YlGn')
+# CM = plt.get_cmap('jet')
+# CM = plt.get_cmap('hot')
 
 
 class FluctData(object):
@@ -100,8 +100,13 @@ class FluctData(object):
 
         # get fs
         self.fs = round(1/(time[1] - time[0])/1000)*1000.0
+        if self.fs == 0: # slow signal (< 500 Hz)
+            self.fs = 1/(time[1] - time[0])
 
         return time[idx], idx
+
+    def expand_clist(self, clist):
+        return clist
 
 
 class FluctAna(object):
@@ -121,7 +126,7 @@ class FluctAna(object):
             if dev == 'KSTAR': # KSTAR data
                 if 'ECEI' in clist[0] and shot < 35000:
                     D = KstarEcei(shot=shot, clist=clist)
-                elif 'ECEI' in clist[0] and shot > 35000:
+                elif 'ECEI' in clist[0] and shot >= 35000:
                     D = KstarEceiRemote(shot=shot, clist=clist, savedata=savedata)
                 elif 'MIR' in clist[0]:
                     D = KstarMir(shot=shot, clist=clist)
@@ -151,7 +156,7 @@ class FluctAna(object):
         if dev == 'KSTAR':
             if 'ECEI' in clist[0] and shot < 35000:
                 D = KstarEcei(shot=shot, clist=clist)
-            elif 'ECEI' in clist[0] and shot > 35000:
+            elif 'ECEI' in clist[0] and shot >= 35000:
                 D = KstarEceiRemote(shot=shot, clist=clist, savedata=savedata)                
             elif 'MIR' in clist[0]:
                 D = KstarMir(shot=shot, clist=clist)
@@ -182,21 +187,27 @@ class FluctAna(object):
                     cstr = ''
             # print '     # %d size : %s' % (i, self.Dlist[i].data.shape)
 
-    def add_channel(self, dnum, clist, norm=1, atrange=[1.0, 1.01], res=0):  # re-do fftbins after add channels
+    def add_channel(self, dnum, clist, norm=1, atrange=[1.0, 1.01], res=0, dev='KSTAR', tree=None):  # re-do fftbins after add channels
+        # dev, tree : same with those used in add_data
         D = self.Dlist[dnum]
-
-        old_clist = D.clist
 
         # add channels (no duplicates)
         clist = D.expand_clist(clist)
         clist = [c for c in clist if c not in D.clist]
 
-        # add data
-        time, data = D.get_data(D.trange, norm=norm, atrange=atrange, res=res)
-        D.data = np.concatenate((D.data, data), axis=0)
+        if len(clist) > 0:
+            # load data of new channels only
+            self.add_data(dev=dev, shot=D.shot, tree=tree, clist=clist, trange=D.trange, norm=norm, atrange=atrange, res=res)
+            N = self.Dlist.pop()
 
-        # update clist
-        D.clist = old_clist + clist
+            # add data, channel positions, etc
+            D.data = np.concatenate((D.data, N.data), axis=0)
+            for name in ['rpos', 'zpos', 'apos', 'good_channels']:
+                if getattr(D, name, None) is not None:
+                    setattr(D, name, np.concatenate((getattr(D, name), getattr(N, name))))
+
+            # update clist
+            D.clist = list(D.clist) + list(N.clist)
 
         self.list_data()
 
@@ -207,14 +218,12 @@ class FluctAna(object):
 
         for i in range(len(clist)):
             # find index to be deleted
-            del_idx = [j for j, s in enumerate(D.clist) if clist[i] in s]
+            del_idx = [j for j, s in enumerate(D.clist) if clist[i] == s]
 
-            # delete data
-            D.data = np.delete(D.data, del_idx, 0)
-
-            # delete fftdata if it has
-            if hasattr(D, 'fftdata'):
-                D.fftdata = np.delete(D.fftdata, del_idx, 0)
+            # delete data, channel positions, etc
+            for name in ['data', 'spdata', 'rpos', 'zpos', 'apos', 'good_channels']:
+                if getattr(D, name, None) is not None:
+                    setattr(D, name, np.delete(getattr(D, name), del_idx, 0))
 
             # update clist
             D.clist = [D.clist[k] for k in range(len(D.clist)) if k not in del_idx]
@@ -515,11 +524,11 @@ class FluctAna(object):
             cnum = len(D.data)
             if full == 1: # full shift to -fN ~ 0 ~ fN
                 if np.mod(nfft, 2) == 0:  # even nfft
-                    D.spdata = np.zeros((cnum, bins, nfft+1), dtype=np.complex_)
+                    D.spdata = np.zeros((cnum, bins, nfft+1), dtype=complex)
                 else:  # odd nfft
-                    D.spdata = np.zeros((cnum, bins, nfft), dtype=np.complex_)
+                    D.spdata = np.zeros((cnum, bins, nfft), dtype=complex)
             else: # half 0 ~ fN
-                D.spdata = np.zeros((cnum, bins, int(nfft/2+1)), dtype=np.complex_)
+                D.spdata = np.zeros((cnum, bins, int(nfft/2+1)), dtype=complex)
 
             for c in range(cnum):
                 x = D.data[c,:]
@@ -558,11 +567,11 @@ class FluctAna(object):
             cnum = len(D.multi_data)
             if full == 1: # full shift to -fN ~ 0 ~ fN
                 if np.mod(nfft, 2) == 0:  # even nfft
-                    D.spdata = np.zeros((cnum, bins, nfft+1), dtype=np.complex_)
+                    D.spdata = np.zeros((cnum, bins, nfft+1), dtype=complex)
                 else:  # odd nfft
-                    D.spdata = np.zeros((cnum, bins, nfft), dtype=np.complex_)
+                    D.spdata = np.zeros((cnum, bins, nfft), dtype=complex)
             else: # half 0 ~ fN
-                D.spdata = np.zeros((cnum, bins, int(nfft/2+1)), dtype=np.complex_)
+                D.spdata = np.zeros((cnum, bins, int(nfft/2+1)), dtype=complex)
 
             for c in range(cnum):
                 for t in range(bins):
@@ -594,7 +603,7 @@ class FluctAna(object):
             bins = len(bidx)
             snum = len(ax_half)
             ncwt = (1+full)*snum-(1*full)
-            D.spdata = np.zeros((cnum, bins, ncwt), dtype=np.complex_)
+            D.spdata = np.zeros((cnum, bins, ncwt), dtype=complex)
             for c in range(cnum):
                 x = D.data[c,:]
                 D.ax, cwtdata, D.cwtdj, D.cwtts = sp.cwt(x, dt, df, detrend, full)
@@ -736,7 +745,7 @@ class FluctAna(object):
         Dtwo.dist = np.zeros(cnum)
 
         # value dimension
-        val = np.zeros((bins, len(Dtwo.ax)), dtype=np.complex_)
+        val = np.zeros((bins, len(Dtwo.ax)), dtype=complex)
         Dtwo.val = np.zeros((cnum, len(Dtwo.ax)))
 
         # calculation loop for multi channels
@@ -782,7 +791,7 @@ class FluctAna(object):
         Dtwo.dist = np.zeros(cnum)
 
         # value dimension
-        val = np.zeros((bins, len(Dtwo.ax)), dtype=np.complex_)
+        val = np.zeros((bins, len(Dtwo.ax)), dtype=complex)
         Dtwo.val = np.zeros((cnum, len(Dtwo.ax)))
 
         # calculation loop for multi channels
@@ -912,14 +921,11 @@ class FluctAna(object):
         nfreq = len(Dtwo.ax)
 
         # value dimension
-        Pxx = np.zeros((bins, nfreq), dtype=np.complex_)
-        Pyy = np.zeros((bins, nfreq), dtype=np.complex_)
-        Kxy = np.zeros((bins, nfreq), dtype=np.complex_)
-        val = np.zeros((cnum, nkax, nfreq), dtype=np.complex_)
+        val = np.zeros((cnum, nkax, nfreq), dtype=complex)
         Dtwo.val = np.zeros((nkax, nfreq))
-        sklw = np.zeros((nkax, nfreq), dtype=np.complex_)
-        K = np.zeros((cnum, nfreq), dtype=np.complex_)
-        sigK = np.zeros((cnum, nfreq), dtype=np.complex_)
+        sklw = np.zeros((nkax, nfreq), dtype=complex)
+        K = np.zeros((cnum, nfreq), dtype=complex)
+        sigK = np.zeros((cnum, nfreq), dtype=complex)
 
         # calculation loop for multi channels
         for c in range(cnum):
@@ -928,19 +934,18 @@ class FluctAna(object):
             print('Pair of {:s} and {:s}'.format(Dtwo.rname[c], Dtwo.clist[c]))
 
             # calculate auto power and cross phase (wavenumber)
-            for b in range(bins):
-                X = Done.spdata[c,b,:]
-                Y = Dtwo.spdata[c,b,:]
+            XX = Done.spdata[c,:,:]
+            YY = Dtwo.spdata[c,:,:]
 
-                Pxx[b,:] = X*np.matrix.conjugate(X) / win_factor
-                Pyy[b,:] = Y*np.matrix.conjugate(Y) / win_factor
-                Pxy = X*np.matrix.conjugate(Y)
-                Kxy[b,:] = np.arctan2(Pxy.imag, Pxy.real).real / (Dtwo.dist[c]*100) # [rad/cm]
+            Pxx = np.abs(XX)**2 / win_factor
+            Pyy = np.abs(YY)**2 / win_factor
+            Pxy = XX*np.conjugate(YY)
+            Kxy = np.arctan2(Pxy.imag, Pxy.real) / (Dtwo.dist[c]*100) # [rad/cm]
 
-                # calculate SKw
-                for w in range(nfreq):
-                    idx = (Kxy[b,w] - kstep/2.0 < kax) * (kax < Kxy[b,w] + kstep/2.0)
-                    val[c,:,w] = val[c,:,w] + (1.0/bins*(Pxx[b,w] + Pyy[b,w])/2.0) * idx
+            # calculate SKw
+            for k in range(nkax):
+                idx = (Kxy - kstep/2.0 < kax[k]) * (kax[k] < Kxy + kstep/2.0)
+                val[c,k,:] = np.sum(1.0/bins*(Pxx + Pyy)/2.0 * idx, 0)
 
             # calculate moments
             sklw = val[c,:,:] / np.tile(np.sum(val[c,:,:], 0), (nkax, 1))
@@ -1838,7 +1843,7 @@ class FluctAna(object):
             #     axs[0].plot(fbase, fdata)
             if vkind in ['cross_power','coherence','cross_phase']:
                 axs[0].axvline(x=sbase[idx1], color='g')
-                axs[0].axvline(x=sbase[idx2], color='g')
+                axs[0].axvline(x=sbase[idx2-1], color='g')
 
             if vkind in ['hurst']:
                 axs[0].set_xscale('log')
@@ -1982,14 +1987,15 @@ class FluctAna(object):
             zpos = D.zpos[:]
 
             # fill bad channel data with neighbor average
-            D.pdata = ms.fill_bad_channel(D.pdata, rpos, zpos, D.good_channels, bcut)
+            good_channels = getattr(D, 'good_channels', np.ones(len(D.clist)))
+            D.pdata = ms.fill_bad_channel(D.pdata, rpos, zpos, good_channels, bcut)
 
             # interpolation
             if istep > 0:
                 ri, zi, pi = ms.interp_pdata(D.pdata, rpos, zpos, istep, imethod, aspect_ratio=aspect_ratio)
                 
             # smoothing
-            if msize > 0:
+            if istep > 0 and msize > 0:
                 pi = ms.nanmedian_filter(pi, size=msize)
 
             # guide plot
@@ -2023,7 +2029,11 @@ class FluctAna(object):
 
             # EFIT plot
             if geq is not None:
-                axs[1].contour(geq.data['r'][0], geq.data['z'][0], geq.f_normal(geq.data['r'][0], geq.data['z'][0]), levels=geq.clevels, linewidths=0.5, colors='k', linestyles='--')
+                if hasattr(geq, '_psi_spline_normal'): # f_normal of geqdsk_dk3 returns psi_N at the first R only
+                    psi_n = geq._psi_spline_normal(geq.data['r'][0], geq.data['z'][0]).T
+                else:
+                    psi_n = geq.f_normal(geq.data['r'][0], geq.data['z'][0])
+                axs[1].contour(geq.data['r'][0], geq.data['z'][0], psi_n, levels=geq.clevels, linewidths=0.5, colors='k', linestyles='--')
                 axs[1].plot(geq.get('rbbbs'), geq.get('zbbbs'), 'k')
 
             # 2D data plot
@@ -2146,11 +2156,11 @@ class FluctAna(object):
             cnum = len(self.Dlist[dnum].data)
             if full == 1: # full shift to -fN ~ 0 ~ fN
                 if np.mod(nfft, 2) == 0:  # even nfft
-                    self.Dlist[dnum].spdata = np.zeros((cnum, bins, nfft+1), dtype=np.complex_)
+                    self.Dlist[dnum].spdata = np.zeros((cnum, bins, nfft+1), dtype=complex)
                 else:  # odd nfft
-                    self.Dlist[dnum].spdata = np.zeros((cnum, bins, nfft), dtype=np.complex_)
+                    self.Dlist[dnum].spdata = np.zeros((cnum, bins, nfft), dtype=complex)
             else: # half 0 ~ fN
-                self.Dlist[dnum].spdata = np.zeros((cnum, bins, int(nfft/2+1)), dtype=np.complex_)
+                self.Dlist[dnum].spdata = np.zeros((cnum, bins, int(nfft/2+1)), dtype=complex)
 
             pbs = 2*np.pi*(0.5 - np.random.randn(bins))
             pcs = 2*np.pi*(0.5 - np.random.randn(bins))

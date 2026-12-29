@@ -152,6 +152,8 @@ class WestData():
                 t = np.array(fin[f'{self.hdf5_path(self.clist[0])}/TIME']) + fin.attrs['T_OFFSET'] - self.t_offset
                 idx1, idx2, aidx = time_index(t, trange, atrange)
                 self.fs = round(1/(t[1] - t[0])/1000)*1000
+                if self.fs == 0: # slow signal (< 500 Hz)
+                    self.fs = 1/(t[1] - t[0])
                 self.time = t[idx1:idx2]
 
                 for cname in self.clist:
@@ -180,6 +182,8 @@ class WestData():
                     if len(data) == 0:
                         idx1, idx2, aidx = time_index(t, trange, atrange)
                         self.fs = round(1/(t[1] - t[0])/1000)*1000
+                        if self.fs == 0: # slow signal (< 500 Hz)
+                            self.fs = 1/(t[1] - t[0])
                         self.time = t[idx1:idx2]
 
                     av = v[aidx]
@@ -480,9 +484,9 @@ def time_index(t, trange, atrange):
 def normalize(v, av, norm):
     # IN : data in trange, data in atrange, norm (0 : none, 1 : trange average, 2 : atrange average)
     if norm == 1:
-        v = v/np.mean(v) - 1
+        v = v/np.nanmean(v) - 1 # nan : flagged data
     elif norm == 2:
-        v = v/np.mean(av) - 1
+        v = v/np.nanmean(av) - 1
 
     return v
 
@@ -952,10 +956,10 @@ if __name__ == "__main__":
 
 
 
-    ### Add selected channels to existing hdf5 file
-    # shot_list = [57928, 57929, 57931, 57932, 57934, 57935, 57971, 57972, 57973, 57977, 57979, 57980, 57982, 57983, 58072, 58073, 58074, 58075, 58079, 58080, 58081, 58082, 58083, 58084, 58086, 58087, 58088, 58090, 58091]
-    # shot_list.extend([65415, 65434, 65427])
-    # shot_list.extend([61490, 61504, 64428, 64429, 64442, 64445])
-    shot_list = [66013, 66014, 66015, 66016, 66017, 66024, 66025, 66026, 66027, 66028, 66030, 66031, 66032, 66033]
-    for shot in shot_list:
-        imas_to_hdf5(shot, trange=[0,25], t_offset=32.2, clists=[['V_loop']])
+    # ### Add selected channels to existing hdf5 file
+    # # shot_list = [57928, 57929, 57931, 57932, 57934, 57935, 57971, 57972, 57973, 57977, 57979, 57980, 57982, 57983, 58072, 58073, 58074, 58075, 58079, 58080, 58081, 58082, 58083, 58084, 58086, 58087, 58088, 58090, 58091]
+    # # shot_list.extend([65415, 65434, 65427])
+    # # shot_list.extend([61490, 61504, 64428, 64429, 64442, 64445])
+    # shot_list = [66013, 66014, 66015, 66016, 66017, 66024, 66025, 66026, 66027, 66028, 66030, 66031, 66032, 66033]
+    # for shot in shot_list:
+    #     imas_to_hdf5(shot, trange=[0,25], t_offset=32.2, clists=[['V_loop']])

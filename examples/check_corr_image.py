@@ -9,7 +9,7 @@ import argparse
 
 parser = argparse.ArgumentParser(description="ECEI")
 parser.add_argument("-shot", type=int, default=22289, help="Shot number")
-parser.add_argument("-trange", nargs=2, type=float, default=[2.716, 2.718], help="Time range [ms]")
+parser.add_argument("-trange", nargs=2, type=float, default=[2.716, 2.718], help="Time range [s]")
 parser.add_argument("-tstep", type=int, default=10, help="Movie time step [idx]")
 parser.add_argument("-ref_channel", type=str, default='ECEI_GT1003', help="Reference channel")
 parser.add_argument("-cmp_clist", nargs='+', type=str, default=['ECEI_GT0601-1408'], help="Comparison channel list")

@@ -30,7 +30,7 @@ A.list_data()
 # calculate H using data set dnum. results are saved in A.Dlist[dtwo].val; fitrange = fitting range of time lag in us.
 # qrange = order range for structure function method
 # if qrange is None, R/S method is performed
-A.hurst(dnum=0, bins=20, detrend=0, fitrange=a.fitrange, qrange=a.qrange)
+A.hurst(dnum=0, bins=a.bins, detrend=0, fitrange=a.fitrange, qrange=a.qrange)
 
 # plot the results; dnum = data set number, cnl = channel number list to plot
 A.mplot(dnum=0, type='val')

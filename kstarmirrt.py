@@ -184,7 +184,7 @@ class KstarMirRemote(Connection):
             self.openTree(MIR_TREE, self.shot)
 
             # time 
-            (fn, vn) = (int(self.clist[0][4:6], int(self.clist[0][6:8]))
+            (fn, vn) = (int(self.clist[0][4:6]), int(self.clist[0][6:8]))
             tnode = f'setTimeContext({trange[0]},{trange[1]},{res}),dim_of(\MIR_I{fn:02d}_{vn:02d}:FOO)'
             self.time = self.get(tnode).data()
             self.fs = round(1/(self.time[1] - self.time[0])/1000)*1000.0
@@ -207,11 +207,14 @@ class KstarMirRemote(Connection):
                     qv = qv/np.std(qv)
                 elif norm == 2:
                     ianode = f'setTimeContext({atrange[0]},{atrange[1]},{res}),\MIR_I{fn:02d}_{vn:02d}:FOO'
-                    av = self.get(anode).data()
-                    iav = np.array(fin.get(inode)[aidx1:aidx2+1]) / 1e6 # signal [int32] -> [V]
-                    qav = np.array(fin.get(qnode)[aidx1:aidx2+1]) / 1e6 # signal [int32] -> [V]
+                    qanode = f'setTimeContext({atrange[0]},{atrange[1]},{res}),\MIR_Q{fn:02d}_{vn:02d}:FOO'
+                    iav = self.get(ianode).data()
+                    qav = self.get(qanode).data()
                     iv = iv/np.std(iav)
                     qv = qv/np.std(qav)
+
+                # complex iv, qv
+                v = iv + 1.0j*qv
 
                 # expand dimension - concatenate
                 v = np.expand_dims(v, axis=0)
@@ -223,13 +226,13 @@ class KstarMirRemote(Connection):
                 print('Loaded', cname)
 
             # close tree
-            self.closeTree(ECEI_TREE, self.shot)
+            self.closeTree(MIR_TREE, self.shot)
 
             # disconnect 
             self.disconnect()
 
         # check data quality
-        self.find_bad_channel()
+        # self.find_bad_channel() # offset and signal levels are not calculated for MIR yet
 
         return self.time, self.data
 

@@ -20,8 +20,8 @@ parser.add_argument("-dlist", nargs='+', type=str, default=None, help="ECEI devi
 parser.add_argument("--save", action="store_true", help="Save images")
 a = parser.parse_args()
 
-if a.dlist is not None:
-    if a.shot < 19391:
+if a.dlist is None:
+    if a.shot < 19392:
         a.dlist = ['L','H','G']
     else:
         a.dlist = ['GT','GR','HT']

@@ -9,7 +9,7 @@ import argparse
 
 parser = argparse.ArgumentParser(description="Local S(K,w)")
 parser.add_argument("-shot", type=int, default=19158, help="Shot number")
-parser.add_argument("-trange", nargs=2, type=float, default=[5.5, 5.6], help="Time range [ms]")
+parser.add_argument("-trange", nargs=2, type=float, default=[5.5, 5.6], help="Time range [s]")
 parser.add_argument("-ref_clist", nargs='+', type=str, default=['ECEI_G1003-1403'], help="Reference channel list")
 parser.add_argument("-cmp_clist", nargs='+', type=str, default=['ECEI_G1103-1503'], help="Comparison channel list")
 a = parser.parse_args()

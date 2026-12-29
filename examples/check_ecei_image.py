@@ -10,8 +10,8 @@ from geqdsk_dk_MDS import geqdsk_dk_MDS
 
 parser = argparse.ArgumentParser(description="ECEI")
 parser.add_argument("-shot", type=int, default=22289, help="Shot number")
-parser.add_argument("-trange", nargs=2, type=float, default=[2.716, 2.718], help="Time range [ms]")
-parser.add_argument("-atrange", nargs=2, type=float, default=None, help="Time range for averaging [ms]")
+parser.add_argument("-trange", nargs=2, type=float, default=[2.716, 2.718], help="Time range [s]")
+parser.add_argument("-atrange", nargs=2, type=float, default=None, help="Time range for averaging [s]")
 parser.add_argument("-tstep", type=int, default=10, help="Movie time step [idx]")
 parser.add_argument("-dlist", nargs='+', type=str, default=['GT', 'GR'], help="ECEI device names")
 parser.add_argument("-vlimits", nargs=2, type=float, default=[-0.05, 0.05], help="Color range")

@@ -89,7 +89,7 @@ class KstarMir(object):
             # number of channels
             cnum = len(self.clist)
 
-            data = np.zeros((cnum, tnum))
+            data = np.zeros((cnum, tnum), dtype=complex) # I + 1j*Q
             for i in range(0, cnum):
 
                 vn = int(self.clist[i][4:6])

@@ -124,6 +124,8 @@ class KstarEceiRemote(Connection):
         elif norm == 3:
             if verbose == 1: print('Data is normalized by the low pass signal')
 
+        data = [] # list of channel data
+
         if os.path.exists(self.fname):
             # read data from hdf5
             with h5py.File(self.fname, 'r') as fin:
@@ -168,16 +170,11 @@ class KstarEceiRemote(Connection):
                         av = np.array(fin.get(cname)[aidx1:aidx2+1]) / 1e6 # atrange signal [int32] -> [V]
                         v = v/(np.mean(av) - self.offlev[i]) - 1
                     elif norm == 3:
-                        base_filter = ft.FirFilter('FIR_pass', self.fs, 0, 10, 0.01)
+                        base_filter = ft.FftFilter('FFT_pass', self.fs, 0, 10)
                         base = base_filter.apply(v).real
                         v = v/base - 1
 
-                    # expand dimension - concatenate
-                    v = np.expand_dims(v, axis=0)
-                    if self.data is None:
-                        self.data = v
-                    else:
-                        self.data = np.concatenate((self.data, v), axis=0)
+                    data.append(v)
         else:
             print('Load ECEI data from MDSplus server')
             # load data from MDSplus
@@ -216,12 +213,7 @@ class KstarEceiRemote(Connection):
                     base = base_filter.apply(v).real
                     v = v/base - 1
 
-                # expand dimension - concatenate
-                v = np.expand_dims(v, axis=0)
-                if self.data is None:
-                    self.data = v
-                else:
-                    self.data = np.concatenate((self.data, v), axis=0)
+                data.append(v)
 
                 print('Loaded', cname)
 
@@ -230,6 +222,8 @@ class KstarEceiRemote(Connection):
 
             # disconnect 
             self.disconnect()
+
+        self.data = np.array(data)
 
         # check data quality
         self.find_bad_channel()
@@ -263,6 +257,9 @@ class KstarEceiRemote(Connection):
             self.multi_data = np.zeros((len(self.clist), len(time_list), tnum))
 
             for i, cname in enumerate(self.clist):
+                # load offset data
+                ov = np.array(fin.get(cname)[oidx1:oidx2]) / 1e6 # offset [int32] -> [V]
+
                 for j, tp in enumerate(time_list):
                     # get tidx 
                     idx1 = round((tp - tspan/2 + 1e-8 - full_time[0])*self.fs) 
@@ -271,9 +268,6 @@ class KstarEceiRemote(Connection):
                     # load time
                     if i == 0:
                         self.multi_time[j,:] = full_time[idx1:idx2]
-
-                    # load offset data
-                    ov = np.array(fin.get(cname)[oidx1:oidx2]) / 1e6 # offset [int32] -> [V]
 
                     # load data
                     v = np.array(fin.get(cname)[idx1:idx2]) / 1e6 # signal [int32] -> [V]

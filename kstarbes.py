@@ -108,6 +108,8 @@ class KstarBes(Connection):
 
         self.trange = trange
 
+        data = [] # list of channel data
+
         if os.path.exists(self.fname):
             # read data from hdf5
             with h5py.File(self.fname, 'r') as fin:
@@ -144,12 +146,7 @@ class KstarBes(Connection):
                         base = base_filter.apply(v).real
                         v = v/base - 1
 
-                    # expand dimension - concatenate
-                    v = np.expand_dims(v, axis=0)
-                    if self.data is None:
-                        self.data = v
-                    else:
-                        self.data = np.concatenate((self.data, v), axis=0)
+                    data.append(v)
         else: 
             print('Load BES data from MDSplus server')
             ################################# setTimeContext cannot be used ofr BES data
@@ -183,16 +180,11 @@ class KstarBes(Connection):
                     av = full_v[aidx1:aidx2+1]
                     v = v/np.mean(av) - 1
                 elif norm == 3:
-                    base_filter = ft.FirFilter('FIR_pass', self.fs, 0, 10, 0.01)
+                    base_filter = ft.FftFilter('FFT_pass', self.fs, 0, 10)
                     base = base_filter.apply(v).real
                     v = v/base - 1
 
-                # expand dimension - concatenate
-                v = np.expand_dims(v, axis=0)
-                if self.data is None:
-                    self.data = v
-                else:
-                    self.data = np.concatenate((self.data, v), axis=0)
+                data.append(v)
 
                 print('Loaded', cname)
 
@@ -201,6 +193,8 @@ class KstarBes(Connection):
 
             # disconnect 
             self.disconnect()
+
+        self.data = np.array(data)
 
         return self.time, self.data
 

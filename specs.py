@@ -184,39 +184,42 @@ def fftbins(x, dt, nfft, window, overlap, tau=0, detrend=0, full=0):
     # make fftdata
     if full == 1: # full shift to -fN ~ 0 ~ fN
         if np.mod(nfft, 2) == 0:  # even nfft
-            fftdata = np.zeros((bins, nfft+1), dtype=np.complex_)
+            fftdata = np.zeros((bins, nfft+1), dtype=complex)
         else:  # odd nfft
-            fftdata = np.zeros((bins, nfft), dtype=np.complex_)
+            fftdata = np.zeros((bins, nfft), dtype=complex)
     else: # half 0 ~ fN
-        fftdata = np.zeros((bins, int(nfft/2+1)), dtype=np.complex_)
+        fftdata = np.zeros((bins, int(nfft/2+1)), dtype=complex)
 
-    for b in range(bins):
-        idx1 = int(b*np.fix(nfft*(1 - overlap)))
-        idx2 = idx1 + nfft
+    # calculate nb bins at once (much faster than bin by bin; nb limits the memory use)
+    nb = max(1, int(2**22/nfft))
+    for b1 in range(0, bins, nb):
+        b2 = min(b1 + nb, bins)
 
-        sx = x[idx1:idx2]
+        # sx : (b2-b1) x nfft data
+        idx1 = (np.arange(b1, b2)*np.fix(nfft*(1 - overlap))).astype(int)
+        sx = np.asarray(x)[idx1[:,None] + np.arange(nfft)]
 
         if detrend == 0:
-            sx = signal.detrend(sx, type='constant')  # subtract mean
+            sx = signal.detrend(sx, axis=1, type='constant')  # subtract mean
         elif detrend == 1:
-            sx = signal.detrend(sx, type='linear')
+            sx = signal.detrend(sx, axis=1, type='linear')
 
         sx = sx * win  # apply window function
 
         # get fft
         if tau == 0:
-            SX = np.fft.fft(sx, n=nfft)/nfft  # divide by the length
+            SX = np.fft.fft(sx, n=nfft, axis=1)/nfft  # divide by the length
         else:
-            SX = qdft(sx, tau)
+            SX = np.array([qdft(s, tau) for s in sx])
 
         if np.mod(nfft, 2) == 0:  # even nfft
-            SX = np.hstack([SX[0:int(nfft/2)], np.conj(SX[int(nfft/2)]), SX[int(nfft/2):nfft]])
+            SX = np.hstack([SX[:,0:int(nfft/2)], np.conj(SX[:,[int(nfft/2)]]), SX[:,int(nfft/2):nfft]])
         if full == 1: # shift to -fN ~ 0 ~ fN
-            SX = np.fft.fftshift(SX)
+            SX = np.fft.fftshift(SX, axes=1)
         else: # half 0 ~ fN
-            SX = SX[0:int(nfft/2+1)]
+            SX = SX[:,0:int(nfft/2+1)]
 
-        fftdata[b,:] = SX
+        fftdata[b1:b2,:] = SX
 
     return ax, fftdata, win_factor
 
@@ -255,7 +258,7 @@ def cwt(x, dt, df, detrend=0, full=1):
 
     # calculate CWT
     snum = len(sj) 
-    cwtdata = np.zeros((nfft, snum), dtype=np.complex_)
+    cwtdata = np.zeros((nfft, snum), dtype=complex)
     for j, s in enumerate(sj):
         # nondimensional time axis at time scale s
         eta = t/s
@@ -292,18 +295,16 @@ def coherence(XX, YY, M=None):
     # normalization inside loop
     bins = XX.shape[0]
 
-    val = np.zeros(XX.shape, dtype=np.complex_)
-    for i in range(bins):
-        X = XX[i,:]
-        Y = YY[i,:]
-
-        if M is None: # ordinary coherence
-            Pxy = X * np.matrix.conjugate(Y)
-            Pxx = X * np.matrix.conjugate(X)
-            Pyy = Y * np.matrix.conjugate(Y)
-        else: # quantile coherence
-            X = np.fft.ifftshift(X) # -fN ~ fN -> 0 ~ fN -fN ~ -f1 for qspec_lw
-            Y = np.fft.ifftshift(Y)
+    if M is None: # ordinary coherence
+        Pxy = XX * np.conjugate(YY)
+        Pxx = XX * np.conjugate(XX)
+        Pyy = YY * np.conjugate(YY)
+        val = Pxy / np.sqrt(Pxx.real*Pyy.real)
+    else: # quantile coherence
+        val = np.zeros(XX.shape, dtype=complex)
+        for i in range(bins):
+            X = np.fft.ifftshift(XX[i,:]) # -fN ~ fN -> 0 ~ fN -fN ~ -f1 for qspec_lw
+            Y = np.fft.ifftshift(YY[i,:])
             Pxy = qspec_lw(X, Y, M=M)
             Pxx = qspec_lw(X, X, M=M)
             Pyy = qspec_lw(Y, Y, M=M)
@@ -311,7 +312,7 @@ def coherence(XX, YY, M=None):
             Pxx = np.fft.fftshift(Pxx)
             Pyy = np.fft.fftshift(Pyy)
 
-        val[i,:] = Pxy / np.sqrt(Pxx.real*Pyy.real)
+            val[i,:] = Pxy / np.sqrt(Pxx.real*Pyy.real)
 
     # average over bins
     Gxy = np.mean(val, 0)
@@ -329,20 +330,14 @@ def cross_phase(XX, YY):
 
 
 def correlation(XX, YY, win_factor):
-    bins = XX.shape[0]
     nfreq = XX.shape[1] 
 
-    val = np.zeros(XX.shape, dtype=np.complex_)
+    # calculate all bins at once
+    val = np.fft.ifftshift(XX*np.conjugate(YY) / win_factor, axes=1)
+    val = np.fft.ifft(val, n=nfreq, axis=1)*nfreq
+    val = np.fft.fftshift(val, axes=1)
 
-    for b in range(bins):
-        X = XX[b,:]
-        Y = YY[b,:]
-
-        val[b,:] = np.fft.ifftshift(X*np.matrix.conjugate(Y) / win_factor)
-        val[b,:] = np.fft.ifft(val[b,:], n=nfreq)*nfreq
-        val[b,:] = np.fft.fftshift(val[b,:])
-
-        val[b,:] = np.flip(val[b,:], axis=0)
+    val = np.flip(val, axis=1)
 
     # average over bins; return real value
     Cxy = np.mean(val, 0)
@@ -351,25 +346,19 @@ def correlation(XX, YY, win_factor):
 
 
 def corr_coef(XX, YY):
-    bins = XX.shape[0]
     nfreq = XX.shape[1] 
 
-    val = np.zeros(XX.shape, dtype=np.complex_)
+    # calculate all bins at once
+    x = np.fft.ifft(np.fft.ifftshift(XX, axes=1), n=nfreq, axis=1)*nfreq
+    Rxx = np.mean(x**2, axis=1, keepdims=True)
+    y = np.fft.ifft(np.fft.ifftshift(YY, axes=1), n=nfreq, axis=1)*nfreq
+    Ryy = np.mean(y**2, axis=1, keepdims=True)
 
-    for b in range(bins):
-        X = XX[b,:]
-        Y = YY[b,:]
+    val = np.fft.ifftshift(XX*np.conjugate(YY), axes=1)
+    val = np.fft.ifft(val, n=nfreq, axis=1)*nfreq
+    val = np.fft.fftshift(val, axes=1)
 
-        x = np.fft.ifft(np.fft.ifftshift(X), n=nfreq)*nfreq
-        Rxx = np.mean(x**2)
-        y = np.fft.ifft(np.fft.ifftshift(Y), n=nfreq)*nfreq
-        Ryy = np.mean(y**2)
-
-        val[b,:] = np.fft.ifftshift(X*np.matrix.conjugate(Y))
-        val[b,:] = np.fft.ifft(val[b,:], n=nfreq)*nfreq
-        val[b,:] = np.fft.fftshift(val[b,:])
-
-        val[b,:] = np.flip(val[b,:], axis=0)/np.sqrt(Rxx*Ryy)
+    val = np.flip(val, axis=1)/np.sqrt(Rxx*Ryy)
 
     # average over bins; return real value
     cxy = np.mean(val, 0)
@@ -395,35 +384,32 @@ def bicoherence(XX, YY):
     # ax1 = self.Dlist[dtwo].ax # full -fN ~ fN
     # ax2 = np.fft.ifftshift(self.Dlist[dtwo].ax) # full 0 ~ fN, -fN ~ -f1
     # ax2 = ax2[0:int(nfft/2+1)] # half 0 ~ fN
-    bins = XX.shape[0]
     full = XX.shape[1] 
     half = int(full/2+1) # half length
 
     # calculate bicoherence
-    B = np.zeros((full, half), dtype=np.complex_)
+    B = np.zeros((full, half), dtype=complex)
     P12 = np.zeros((full, half))
     P3 = np.zeros((full, half))
     val = np.zeros((full, half))
 
-    for b in range(bins):
-        X = XX[b,:] # full -fN ~ fN
-        Y = YY[b,:] # full -fN ~ fN
+    Xhalf = np.fft.ifftshift(XX, axes=1) # full 0 ~ fN, -fN ~ -f1
+    Xhalf = Xhalf[:,0:half] # half 0 ~ fN
 
-        Xhalf = np.fft.ifftshift(X) # full 0 ~ fN, -fN ~ -f1
-        Xhalf = Xhalf[0:half] # half 0 ~ fN
+    cYY = np.conjugate(YY)
+    PY = np.sum(np.abs(YY)**2, 0)
 
-        X1 = np.transpose(np.tile(X, (half, 1)))
-        X2 = np.tile(Xhalf, (full, 1))
-        X3 = np.zeros((full, half), dtype=np.complex_)
-        for j in range(half):
-            if j == 0:
-                X3[0:, j] = Y[j:]
-            else:
-                X3[0:(-j), j] = Y[j:]
+    # X1 : XX at f1 (full), X2 : XX at f2 (half), X3 : YY at f3 = f1 + f2
+    # calculate all bins at once for each f2; f3 > fN is not available and remains zero
+    for j in range(half):
+        X1 = XX[:,0:(full-j)]
+        X2 = Xhalf[:,[j]]
+        cX3 = cYY[:,j:]
 
-        B = B + X1 * X2 * np.matrix.conjugate(X3) #  complex bin average
-        P12 = P12 + (np.abs(X1 * X2).real)**2 # real average
-        P3 = P3 + (np.abs(X3).real)**2 # real average
+        B[0:(full-j), j] = np.sum(X1 * X2 * cX3, 0) # complex bin average
+        P3[0:(full-j), j] = PY[j:] # real average
+
+    P12 = np.matmul(np.transpose(np.abs(XX)**2), np.abs(Xhalf)**2) # real average
 
     # val = np.log10(np.abs(B)**2) # bispectrum
     old_settings = np.seterr(invalid='ignore')
@@ -448,15 +434,15 @@ def ritz_nonlinear(XX, YY):
     bins = XX.shape[0]
     full = XX.shape[1] 
 
-    kidx = get_kidx(full)
+    i, j, k = get_kpairs(get_kidx(full)) # all (i,j) pairs and their k
 
-    Aijk = np.zeros((full, full), dtype=np.complex_) # Xo1 Xo2 cXo
-    cAijk = np.zeros((full, full), dtype=np.complex_) # cXo1 cXo2 Xo
-    Bijk = np.zeros((full, full), dtype=np.complex_) # Yo cXo1 cXo2
+    Aijk = np.zeros((full, full), dtype=complex) # Xo1 Xo2 cXo
+    cAijk = np.zeros((full, full), dtype=complex) # cXo1 cXo2 Xo
+    Bijk = np.zeros((full, full), dtype=complex) # Yo cXo1 cXo2
     Aij = np.zeros((full, full)) # |Xo1 Xo2|^2
 
     Ak = np.zeros(full) # Xo cXo
-    Bk = np.zeros(full, dtype=np.complex_) # Yo cXo
+    Bk = np.zeros(full, dtype=complex) # Yo cXo
 
     for b in range(bins):
         X = XX[b,:] # full -fN ~ fN
@@ -467,13 +453,10 @@ def ritz_nonlinear(XX, YY):
         Xj = np.tile(X, (full, 1)) # rows of (-fN ~ fN)
 
         # make Xk and Yk
-        Xk = np.zeros((full, full), dtype=np.complex_)
-        Yk = np.zeros((full, full), dtype=np.complex_)
-        for k in range(full):
-            idx = kidx[k]
-            for n, ij in enumerate(idx):
-                Xk[ij] = X[k]
-                Yk[ij] = Y[k]
+        Xk = np.zeros((full, full), dtype=complex)
+        Yk = np.zeros((full, full), dtype=complex)
+        Xk[i,j] = X[k]
+        Yk[i,j] = Y[k]
 
         # do ensemble average
         Aijk = Aijk + Xi * Xj * np.matrix.conjugate(Xk) / bins
@@ -489,24 +472,18 @@ def ritz_nonlinear(XX, YY):
         Bk = Bk + Y * np.matrix.conjugate(X) / bins
 
     # Linear transfer function ~ growth rate
-    Lk = np.zeros(full, dtype=np.complex_)
+    Lk = np.zeros(full, dtype=complex)
 
-    bsum = np.zeros(full, dtype=np.complex_)
+    bsum = np.zeros(full, dtype=complex)
     asum = np.zeros(full)
-    for k in range(full):
-        idx = kidx[k]
-        for n, ij in enumerate(idx):
-            bsum[k] = bsum[k] + Aijk[ij] * Bijk[ij] / Aij[ij]
-            asum[k] = asum[k] + (np.abs(Aijk[ij]).real)**2 / Aij[ij]
+    np.add.at(bsum, k, Aijk[i,j] * Bijk[i,j] / Aij[i,j]) # sum over (i,j) pairs for each k
+    np.add.at(asum, k, (np.abs(Aijk[i,j]).real)**2 / Aij[i,j])
 
     Lk = (Bk - bsum) / (Ak - asum)
 
     # Quadratic transfer function ~ nonlinear energy transfer rate
-    Lkk = np.zeros((full, full), dtype=np.complex_)
-    for k in range(full):
-        idx = kidx[k]
-        for n, ij in enumerate(idx):
-            Lkk[ij] = Lk[k]
+    Lkk = np.zeros((full, full), dtype=complex)
+    Lkk[i,j] = Lk[k]
 
     Qijk = (Bijk - Lkk * cAijk) / Aij
 
@@ -519,36 +496,32 @@ def wit_nonlinear(XX, YY):
 
     kidx = get_kidx(full)
 
-    Lk = np.zeros(full, dtype=np.complex_) # Linear
-    Qijk = np.zeros((full, full), dtype=np.complex_) # Quadratic
+    Lk = np.zeros(full, dtype=complex) # Linear
+    Qijk = np.zeros((full, full), dtype=complex) # Quadratic
 
     print('For stable calculations, bins ({0}) >> full/2 ({1})'.format(bins, full/2))
     for k in range(full):
-        idx = kidx[k]
+        i, j = np.transpose(kidx[k]) # (i,j) pairs for each k
 
         # construct equations for each k
-        U = np.zeros((bins, len(idx)+1), dtype=np.complex_)  # N (number of ensembles) x P (number of pairs + 1)
-        V = np.zeros(bins, dtype=np.complex_) # N x 1
+        U = np.zeros((bins, len(i)+1), dtype=complex)  # N (number of ensembles) x P (number of pairs + 1)
+        U[:,0] = XX[:,k]
+        U[:,1:] = XX[:,i]*XX[:,j]
 
-        for b in range(bins):
-            U[b,0] = XX[b,k]
-            for n, ij in enumerate(idx):
-                U[b,n+1] = XX[b, ij[0]]*XX[b, ij[1]]
-
-            V[b] = YY[b,k]
+        V = YY[:,k] # N x 1
 
         # solution for each k
         H = np.matmul(np.linalg.pinv(U), V)
 
         Lk[k] = H[0]
-        for n, ij in enumerate(idx):
-            Qijk[ij] = H[n+1]
+        Qijk[i,j] = H[1:]
 
     # calculate others for the rates
-    Aijk = np.zeros((full, full), dtype=np.complex_) # Xo1 Xo2 cXo
-    Bk = np.zeros(full, dtype=np.complex_) # Yo cXo
+    Aijk = np.zeros((full, full), dtype=complex) # Xo1 Xo2 cXo
+    Bk = np.zeros(full, dtype=complex) # Yo cXo
 
     # print('DO NOT CALCULATE RATES')
+    i, j, k = get_kpairs(kidx) # all (i,j) pairs and their k
     for b in range(bins):
         X = XX[b,:] # full -fN ~ fN
         Y = YY[b,:] # full -fN ~ fN
@@ -558,11 +531,8 @@ def wit_nonlinear(XX, YY):
         Xj = np.tile(X, (full, 1)) # rows of (-fN ~ fN)
 
         # make Xk and Yk
-        Xk = np.zeros((full, full), dtype=np.complex_)
-        for k in range(full):
-            idx = kidx[k]
-            for n, ij in enumerate(idx):
-                Xk[ij] = X[k]
+        Xk = np.zeros((full, full), dtype=complex)
+        Xk[i,j] = X[k]
 
         # do ensemble average
         Aijk = Aijk + Xi * Xj * np.matrix.conjugate(Xk) / bins
@@ -581,7 +551,7 @@ def local_coherency(XX, YY, Lk, Qijk, Aijk):
     Glin = np.abs(Lk)**2 * Pxx / Pyy
 
     # calculate Aijij
-    kidx = get_kidx(full) # kidx 
+    i, j, k = get_kpairs(get_kidx(full)) # all (i,j) pairs and their k
     Aijij = np.zeros((full, full))
     for b in range(bins):
         X = XX[b,:] # full -fN ~ fN
@@ -592,18 +562,12 @@ def local_coherency(XX, YY, Lk, Qijk, Aijk):
         Aijij += np.abs(Xi * Xj)**2 / bins
     # calculate Gquad
     Gquad = np.zeros(full)
-    for k in range(full):
-        idx = kidx[k]
-        for n, ij in enumerate(idx):
-            Gquad[k] += np.abs(Qijk[ij])**2 * Aijij[ij]
+    np.add.at(Gquad, k, np.abs(Qijk[i,j])**2 * Aijij[i,j]) # sum over (i,j) pairs for each k
     Gquad = Gquad / Pyy
 
     # calculate Glq
     Glq = np.zeros(full)
-    for k in range(full):
-        idx = kidx[k]
-        for n, ij in enumerate(idx):
-            Glq[k] += (np.conjugate(Lk[k]) * Qijk[ij] * Aijk[ij]).real
+    np.add.at(Glq, k, (np.conjugate(Lk[k]) * Qijk[i,j] * Aijk[i,j]).real)
     Glq = Glq / Pyy
 
     return Glin, Gquad, Glq
@@ -614,24 +578,21 @@ def nonlinear_gof(XX, YY, Lk, Qijk):
     full = XX.shape[1] 
     kidx = get_kidx(full)
 
-    YY_model = np.zeros(XX.shape, dtype=np.complex_)
+    YY_model = np.zeros(XX.shape, dtype=complex)
 
     # get YY from U H = Y
     for k in range(full):
-        idx = kidx[k]
+        i, j = np.transpose(kidx[k]) # (i,j) pairs for each k
 
         # construct U for each k
-        U = np.zeros((bins, len(idx)+1), dtype=np.complex_)  # N (number of ensembles) x P (number of pairs + 1)
-        for b in range(bins):
-            U[b,0] = XX[b,k]
-            for n, ij in enumerate(idx):
-                U[b,n+1] = XX[b, ij[0]]*XX[b, ij[1]]
+        U = np.zeros((bins, len(i)+1), dtype=complex)  # N (number of ensembles) x P (number of pairs + 1)
+        U[:,0] = XX[:,k]
+        U[:,1:] = XX[:,i]*XX[:,j]
 
         # construct H for each k
-        H = np.zeros(len(idx)+1, dtype=np.complex_) # N x 1
+        H = np.zeros(len(i)+1, dtype=complex) # N x 1
         H[0] = Lk[k] 
-        for n, ij in enumerate(idx):
-            H[n+1] = Qijk[ij]
+        H[1:] = Qijk[i,j]
 
         # model Y for each k
         YY_model[:,k] = np.matmul(U, H)
@@ -645,17 +606,14 @@ def nonlinear_rates(Lk, Qijk, Bk, Aijk, delta):
     ## Linear growth rate and nonlinear energy transfer rates
     full = len(Lk)
 
-    kidx = get_kidx(full)
+    i, j, k = get_kpairs(get_kidx(full)) # all (i,j) pairs and their k
 
     # Cross phase related terms
     Ek = (Bk / np.abs(Bk))**(-1.0) # Exp[-i(dthk)]
     Tk = np.arctan2(Bk.imag, Bk.real).real
 
-    Ekk = np.zeros((full, full), dtype=np.complex_)
-    for k in range(full):
-        idx = kidx[k]
-        for n, ij in enumerate(idx):
-            Ekk[ij] = Ek[k]
+    Ekk = np.zeros((full, full), dtype=complex)
+    Ekk[i,j] = Ek[k]
 
     # Linear kernel
     # Gk = (Lk * Ek - 1.0 + 1.0j*Tk) / dz
@@ -675,11 +633,7 @@ def nonlinear_rates(Lk, Qijk, Bk, Aijk, delta):
 
     # summed Tijk
     sum_Tijk = np.zeros(full)
-    for k in range(full):
-        idx = kidx[k]
-        for n, ij in enumerate(idx):
-            sum_Tijk[k] += Tijk[ij]
-            # sum_Tijk[k] += Tijk[ij] / len(idx) # divide by number of pairs?
+    np.add.at(sum_Tijk, k, Tijk[i,j]) # sum over (i,j) pairs for each k
 
     return gk, Tijk, sum_Tijk
 
@@ -689,23 +643,20 @@ def nonlinear_ratesJS(Lk, Aijk, Qijk, XX, delta):
     # delta = dt or dz
     full = len(Lk)
 
-    kidx = get_kidx(full)
+    i, j, k = get_kpairs(get_kidx(full)) # all (i,j) pairs and their k
 
     gk = (np.abs(Lk)**2 - 1)/delta 
 
-    sum_Tijk = np.zeros(full, dtype=np.complex_)
-    for k in range(full):
-        idx = kidx[k]
+    sum_Tijk = np.zeros(full, dtype=complex)
+    # XXX = np.mean( XX[:,i] * XX[:,j] * np.conjugate(XX[:,k]), 0 ) # same with Aijk[i,j]
+    np.add.at(sum_Tijk, k, 2.0*(np.conjugate(Lk[k]) * Qijk[i,j] * Aijk[i,j] / delta).real)
 
-        for n, ij in enumerate(idx):
-            # XXX = np.mean( XX[:,ij[0]] * XX[:,ij[1]] * np.conjugate(XX[:,k]) ) # same with Aijk[ij]
-            sum_Tijk[k] += 2.0*(np.conjugate(Lk[k]) * Qijk[ij] * Aijk[ij] / delta).real
-
-        # # fourth order terms
-        # for n, ij in enumerate(idx):
-        #     for m, lm in enumerate(idx):
-        #         XXXX = np.mean( XX[:,ij[0]] * XX[:,ij[1]] * np.conjugate(XX[:,lm[0]]) * np.conjugate(XX[:,lm[1]]) )
-        #         sum_Tijk[k] += Qijk[ij] * np.conjugate(Qijk[lm]) * XXXX / delta
+    # # fourth order terms
+    # for k, idx in enumerate(kidx):
+    #     for n, ij in enumerate(idx):
+    #         for m, lm in enumerate(idx):
+    #             XXXX = np.mean( XX[:,ij[0]] * XX[:,ij[1]] * np.conjugate(XX[:,lm[0]]) * np.conjugate(XX[:,lm[1]]) )
+    #             sum_Tijk[k] += Qijk[ij] * np.conjugate(Qijk[lm]) * XXXX / delta
 
     Tijk = Qijk # dummy
 
@@ -713,17 +664,16 @@ def nonlinear_ratesJS(Lk, Aijk, Qijk, XX, delta):
 
 
 def nonlinear_test(ax, XX):
-    bins = len(XX)
     full = len(XX[0,:]) # full length
 
     pN = ax[-1]
 
     kidx = get_kidx(full)
 
-    # Lk = np.zeros(full, dtype=np.complex_)
+    # Lk = np.zeros(full, dtype=complex)
     Lk = 1.0 - 0.4*ax**2/pN**2 + 0.8j*ax/pN
 
-    Qijk = np.zeros((full, full), dtype=np.complex_)
+    Qijk = np.zeros((full, full), dtype=complex)
     for k in range(full):
         idx = kidx[k]
         for n, ij in enumerate(idx):
@@ -734,14 +684,10 @@ def nonlinear_test(ax, XX):
             Qijk[ij] = 1.0j/(5.0*pN**4)*pi*pj*(pj**2 - pi**2)/(1.0 + pk**2/pN**2)
 
     # modeled YY from Lk and Qijk
-    YY = np.zeros(XX.shape, dtype=np.complex_)
-    for b in range(bins):
-        for k in range(full):
-            YY[b, k] = Lk[k]*XX[b, k]
-
-            idx = kidx[k]
-            for n, ij in enumerate(idx):
-                YY[b, k] += Qijk[ij]*XX[b, ij[0]]*XX[b, ij[1]]
+    YY = np.zeros(XX.shape, dtype=complex)
+    for k in range(full):
+        i, j = np.transpose(kidx[k]) # (i,j) pairs for each k
+        YY[:,k] = Lk[k]*XX[:,k] + np.sum(Qijk[i,j]*XX[:,i]*XX[:,j], 1)
 
     return YY, Lk, Qijk
 
@@ -767,6 +713,15 @@ def get_kidx(full):
         kidx.append(idx)
 
     return kidx
+
+
+def get_kpairs(kidx):
+    # OUT : index arrays i, j, k of all (i,j) pairs in kidx, i.e. (i[n], j[n]) is a pair in kidx[k[n]]
+    # A[i,j] = X[k] is the same with A[ij] = X[k] for all k and all ij in kidx[k]
+    i, j = np.transpose([ij for idx in kidx for ij in idx])
+    k = np.repeat(np.arange(len(kidx)), [len(idx) for idx in kidx])
+
+    return i, j, k
 
 
 def nextpow2(i):

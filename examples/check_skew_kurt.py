@@ -9,7 +9,7 @@ import argparse
 
 parser = argparse.ArgumentParser(description="Skewness and Kurtosis analysis")
 parser.add_argument("-shot", type=int, default=10186, help="Shot number")
-parser.add_argument("-trange", nargs=2, type=float, default=[15.9, 16], help="Time range [ms]")
+parser.add_argument("-trange", nargs=2, type=float, default=[15.9, 16], help="Time range [s]")
 parser.add_argument("-clist", nargs='+', type=str, default=['ECEI_L1303-1305'], help="Channel list")
 a = parser.parse_args()
 

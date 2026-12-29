@@ -1,5 +1,6 @@
 import numpy as np
 from scipy import signal
+import os
 import math
 import itertools
 
@@ -9,9 +10,6 @@ import matplotlib.pyplot as plt
 
 
 def skewness(x, detrend=1):
-    # normalize
-    x = x / x[0]
-        
     if detrend == 1:
         x = signal.detrend(x, type='linear')
 
@@ -22,9 +20,6 @@ def skewness(x, detrend=1):
 
 
 def kurtosis(x, detrend=1):
-    # normalize
-    x = x / x[0]
-
     if detrend == 1:
         x = signal.detrend(x, type='linear')
 
@@ -114,19 +109,15 @@ def hurst(t, x, bins=30, detrend=0, fitrange=[10,1000], **kwargs):
             ls = int( ax[i] ) # length of each sub-region
             ns = int( 1.0*ax[-1]/ls ) # number of sub-region
 
-            delta = np.zeros((ls + 1, 1))
-            for j in range(ns):
-                jdx1 = j*ls
-                jdx2 = jdx1 + ls
+            ssx = np.reshape(sx[0:ns*ls], (ns, ls)) # each row is a sub-region
 
-                ssx = sx[jdx1:jdx2]
+            delta = np.zeros((ns, ls + 1))
+            delta[:,1:] = np.cumsum(ssx, 1) - np.arange(1, ls + 1)*np.sum(ssx, 1, keepdims=True)/ls
 
-                delta[1:,0] = np.cumsum(ssx) - np.cumsum(np.ones(ls))*sum(ssx)/ls
+            r = np.max(delta, 1) - np.min(delta, 1)
+            s = np.sqrt(np.sum(ssx**2, 1)/ls - (np.sum(ssx, 1)/ls)**2)
 
-                r = np.max(delta) - np.min(delta)
-                s = np.sqrt(np.sum(ssx**2)/ls - (np.sum(ssx)/ls)**2)
-
-                ers[b,i] = ers[b,i] + r/s/ns
+            ers[b,i] = np.mean(r/s)
 
     # time lag axis
     dt = t[1] - t[0]
@@ -242,10 +233,10 @@ def bp_prob(x, d=6, bins=1):
     bsize = int(1.0*len(x)/bins)
     # print('For an accurate estimation of the probability, bsize {:g} should be considerably larger than nst {:g}'.format(bsize, nst))
 
-    # possible orders
-    orders = np.empty((0,d))
-    for p in itertools.permutations(np.arange(d)):
-        orders = np.append(orders,np.atleast_2d(p),axis=0)
+    # possible orders; each order is expressed by one integer, e.g. (0,2,1) with d=3 -> 0*9 + 2*3 + 1
+    orders = np.array(list(itertools.permutations(np.arange(d))))
+    digit = d**np.arange(d-1, -1, -1)
+    codes = np.dot(orders, digit) # in ascending order
 
     # calculate permutation probability
     val = np.zeros((nst, bins))
@@ -257,12 +248,11 @@ def bp_prob(x, d=6, bins=1):
         sx = x[idx1:idx2]
 
         jnum = len(sx) - d + 1
-        for j in range(jnum):
-            ssx = sx[j:(j+d)]
+        ssx = np.lib.stride_tricks.sliding_window_view(sx, d) # ssx[j,:] = sx[j:(j+d)]
 
-            sso = np.argsort(ssx)
-            bingo = np.sum(np.abs(orders - np.tile(sso, (nst, 1))), 1) == 0
-            val[bingo, b] = val[bingo, b] + 1.0/jnum
+        sso = np.argsort(ssx, axis=1)
+        bingo = np.searchsorted(codes, np.dot(sso, digit)) # state index of each j
+        val[:, b] = np.bincount(bingo, minlength=nst)/jnum
 
     pi = np.mean(val, 1) # bin averaged pi
     pierr = np.std(val, 1)
@@ -366,7 +356,7 @@ def complexity_limits(d):
     return Hone, Cone, Htwo, Ctwo
 
 
-def fbm_fgn_locus(d, data_dir='..'):
+def fbm_fgn_locus(d, data_dir=os.path.dirname(os.path.abspath(__file__))):
     try:
         with open('{:s}/chdata/ch_fbm_fgn_d{:d}.pkl'.format(data_dir, d), 'rb') as f:
             [c_fbm, h_fbm, c_fgn, h_fgn] = pickle.load(f)

@@ -91,10 +91,11 @@ class Hl3Data():
                 self.time = self.time[idx1:idx2+1]
 
                 # get data
+                data = [] # list of channel data
                 for i, cname in enumerate(self.clist):
                     # load data
-                    ov = fin.get(f'{cname}/DATA')[0][oidx1:oidx2+1] # mydp.m returns (1, N) shape data
-                    v = fin.get(f'{cname}/DATA')[0][idx1:idx2+1]
+                    ov = fin.get(f'{cname}/DATA')[0,oidx1:oidx2+1] # mydp.m returns (1, N) shape data
+                    v = fin.get(f'{cname}/DATA')[0,idx1:idx2+1]
 
                     self.offlev[i] = np.median(ov)
                     self.offstd[i] = np.std(ov)
@@ -108,19 +109,16 @@ class Hl3Data():
                     if norm == 1:
                         v = v/np.mean(v) - 1
                     elif norm == 2:
-                        av = fin.get(f'{cname}/DATA')[0][aidx1:aidx2+1] # atrange signal [int32] -> [V]
+                        av = fin.get(f'{cname}/DATA')[0,aidx1:aidx2+1] # atrange signal [int32] -> [V]
                         v = v/(np.mean(av) - self.offlev[i]) - 1
                     elif norm == 3:
-                        base_filter = ft.FirFilter('FIR_pass', self.fs, 0, 10, 0.01)
+                        base_filter = ft.FftFilter('FFT_pass', self.fs, 0, 10)
                         base = base_filter.apply(v).real
                         v = v/base - 1
 
-                    # expand dimension - concatenate
-                    v = np.expand_dims(v, axis=0)
-                    if self.data is None:
-                        self.data = v
-                    else:
-                        self.data = np.concatenate((self.data, v), axis=0)
+                    data.append(v)
+
+                self.data = np.array(data)
 
         # check data quality
         self.find_bad_channel()
@@ -270,7 +268,7 @@ class Hl3Data():
         return clist
 
 
-def expand_clist(self, clist):
+def expand_clist(clist):
     # IN : List of channel names (e.g. 'ECEI_1201-1208').
     # OUT : Expanded list (e.g. 'ECEI_1201', ..., 'ECEI_1208')
 

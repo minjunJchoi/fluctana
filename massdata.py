@@ -1,6 +1,5 @@
 import numpy as np
 from scipy.interpolate import griddata
-from scipy.ndimage import generic_filter
 
 # functions to massage the raw data including data from bad channels.
 
@@ -10,6 +9,9 @@ def fill_bad_channel(pdata, rpos, zpos, good_channels, cutoff):
     # dist = np.sqrt((rpos - 1.8)**2 + (zpos - 0)**2)
     # pdata = 0.1*(1 - (dist/0.5)**2)
     # pdata = pdata * good_channels
+
+    # do not change the input data
+    pdata = np.copy(pdata)
 
     # remove NaN
     pdata[np.isnan(pdata)] = 0
@@ -38,7 +40,7 @@ def interp_pdata(pdata, rpos, zpos, istep, imethod, aspect_ratio=1.3):
 
 def nanmedian_filter(A, size=5):
     """
-    Perform 2D median filtering on array A, ignoring NaNs, using scipy.ndimage.generic_filter.
+    Perform 2D median filtering on array A, ignoring NaNs.
 
     Parameters:
     - A: 2D numpy array
@@ -47,11 +49,16 @@ def nanmedian_filter(A, size=5):
     Returns:
     - M: filtered array, same shape as A
     """
-    def nanmedian_function(values):
-        values = values[~np.isnan(values)]  # Ignore NaNs
-        if values.size > 0:
-            return np.median(values)
-        else:
-            return np.nan
+    n1, n2 = np.broadcast_to(size, 2)
 
-    return generic_filter(A, nanmedian_function, size=size, mode='constant', cval=np.nan)
+    # add NaN edges, and view all n1 x n2 windows at once
+    pA = np.pad(np.asarray(A, dtype=float), ((n1//2, n1 - 1 - n1//2), (n2//2, n2 - 1 - n2//2)), constant_values=np.nan)
+    windows = np.lib.stride_tricks.sliding_window_view(pA, (n1, n2))
+    windows = np.sort(windows.reshape(A.shape + (n1*n2,)), axis=-1) # NaNs are at the end
+
+    # median of cnt valid values; NaN if there is no valid value
+    cnt = np.sum(~np.isnan(windows), axis=-1)[..., None]
+    m1 = np.take_along_axis(windows, np.maximum(cnt - 1, 0)//2, axis=-1)
+    m2 = np.take_along_axis(windows, cnt//2, axis=-1)
+
+    return ((m1 + m2)/2)[..., 0]

@@ -48,7 +48,7 @@ class DiiidBes(object):
 
     def reformat_hdf5(self):
         # make directory if necessary
-        path = '/cscratch/share/choiminjun/bes_data/{:06d}'.format(self.shot)
+        path = '{:s}{:06d}'.format(BES_PATH, self.shot)
         if os.path.exists(path) == False:
             os.makedirs(path)
 
@@ -106,6 +106,8 @@ class DiiidBes(object):
         elif norm == 3:
             if verbose == 1: print('Data is normalized by SU signal')
 
+        data = [] # list of channel data
+
         if os.path.exists(self.fname):
             # read data from hdf5
             with h5py.File(self.fname, 'r') as fin:
@@ -152,12 +154,7 @@ class DiiidBes(object):
                     elif norm == 3:
                         v = v/(vS - self.offlev[i]) - 1
 
-                    # expand dimension - concatenate
-                    v = np.expand_dims(v, axis=0)
-                    if i == 0:
-                        self.data = v
-                    else:
-                        self.data = np.concatenate((self.data, v), axis=0)
+                    data.append(v)
         else:
             print('Load BES data from MDSplus server')
             
@@ -214,12 +211,9 @@ class DiiidBes(object):
                 elif norm == 3:
                     v = v/(vS - self.offlev[i]) - 1
 
-                # expand dimension - concatenate
-                v = np.expand_dims(v, axis=0)
-                if i == 0:
-                    self.data = v
-                else:
-                    self.data = np.concatenate((self.data, v), axis=0)
+                data.append(v)
+
+        self.data = np.array(data)
 
         return self.time, self.data
 
@@ -325,7 +319,7 @@ class DiiidBes(object):
         return clist
 
 
-def expand_clist(self, clist):
+def expand_clist(clist):
     # IN : List of channel names (e.g. 'BES_10-14')
     # OUT : Expanded list (e.g. 'BES_10', ..., 'BES_14')
 

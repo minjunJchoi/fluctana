@@ -148,11 +148,17 @@ class DiiidData():
                     t, v = self.read_mds(cname)
                     where = 'MDSplus' if self.tree is None else f'MDSplus {self.tree}'
 
+                if norm == 2:
+                    av = v[(t >= atrange[0])*(t <= atrange[1])]
+                    if len(av) == 0: raise ValueError(f'no data in atrange {atrange}')
+
                 # data resize; channels are put on the time base of the first channel
                 tidx = (t >= trange[0])*(t <= trange[1])
                 if self.time is None:
                     self.time = t[tidx]
                     self.fs = round(1/(t[1] - t[0])/1000)*1000
+                    if self.fs == 0: # slow signal (< 500 Hz)
+                        self.fs = 1/(t[1] - t[0])
                     v = v[tidx]
                 elif np.array_equal(t[tidx], self.time):
                     v = v[tidx]
@@ -163,6 +169,8 @@ class DiiidData():
 
                 if norm == 1:
                     v = v/np.mean(v) - 1
+                elif norm == 2:
+                    v = v/np.mean(av) - 1
 
                 # expand dimension - concatenate
                 v = np.expand_dims(v, axis=0)
@@ -475,7 +483,7 @@ def mds_to_hdf5(shot, trange=[1,5], pos_trange=None, clists=None):
     return fname
 
 
-def expand_clist(self, clist):
+def expand_clist(clist):
     # IN : List of channel names (e.g. '').
     # OUT : Expanded list (e.g. '', ..., '')
 

@@ -16,6 +16,8 @@ except ImportError:
     om = None
 
 ECEI_PATH = '/Users/mjchoi/Desktop/ecei_data/' # omega or local path
+if not os.path.exists(ECEI_PATH):
+    ECEI_PATH = '/Users/mjchoi/Work/data/DIIID/ecei_data/' # on local machine
 
 class DiiidEcei():
     def __init__(self, shot, clist, savedata=False):
@@ -48,7 +50,7 @@ class DiiidEcei():
 
     def reformat_hdf5(self):
         # make directory if necessary
-        path = '/cscratch/share/choiminjun/ecei_data/{:06d}'.format(self.shot)
+        path = '{:s}{:06d}'.format(ECEI_PATH, self.shot)
         if os.path.exists(path) == False:
             os.makedirs(path)
 
@@ -101,6 +103,8 @@ class DiiidEcei():
         elif norm == 3:
             if verbose == 1: print('Data is normalized by the low pass signal')
 
+        data = [] # list of channel data
+
         if os.path.exists(self.fname):
             # read data from hdf5
             with h5py.File(self.fname, 'r') as fin:
@@ -145,16 +149,11 @@ class DiiidEcei():
                         av = np.array(fin.get(cname)[aidx1:aidx2+1]) / 1e6 # atrange signal [int32] -> [V]
                         v = v/(np.mean(av) - self.offlev[i]) - 1
                     elif norm == 3:
-                        base_filter = ft.FirFilter('FIR_pass', self.fs, 0, 10, 0.01)
+                        base_filter = ft.FftFilter('FFT_pass', self.fs, 0, 10)
                         base = base_filter.apply(v).real
                         v = v/base - 1
 
-                    # expand dimension - concatenate
-                    v = np.expand_dims(v, axis=0)
-                    if i == 0:
-                        self.data = v
-                    else:
-                        self.data = np.concatenate((self.data, v), axis=0)
+                    data.append(v)
         else:
             print('Load ECEI data from MDSplus server')
 
@@ -205,14 +204,11 @@ class DiiidEcei():
                     base = base_filter.apply(v).real
                     v = v/base - 1
 
-                # expand dimension - concatenate
-                v = np.expand_dims(v, axis=0)
-                if i == 0:
-                    self.data = v
-                else:
-                    self.data = np.concatenate((self.data, v), axis=0)
+                data.append(v)
 
                 print('Loaded', cname)
+
+        self.data = np.array(data)
 
         # check data quality
         self.find_bad_channel()
@@ -296,7 +292,7 @@ class DiiidEcei():
         return clist
 
 
-def expand_clist(self, clist):
+def expand_clist(clist):
     # IN : List of channel names (e.g. 'LFS1201-1208').
     # OUT : Expanded list (e.g. 'LFS1201', ..., 'LFS1208')
 

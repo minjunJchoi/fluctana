@@ -39,6 +39,8 @@ class FirFilter(object):
             self.filt_coef = self.fir_lowpass(float(fH/fs), N)
         elif name == 'FIR_pass' and fH == 0:
             self.filt_coef = self.fir_lowpass(float(fL/fs), N)
+        elif name == 'FIR_pass': # band pass
+            self.filt_coef = self.fir_lowpass(float(fH/fs), N) - self.fir_lowpass(float(fL/fs), N)
         elif name == 'FIR_block':
             self.filt_coef = self.fir_bandblock(fL/fs, fH/fs, N)
 
@@ -92,6 +94,7 @@ class FftFilter(object):
         self.fH = fH
 
     def apply(self, x):
+        isreal = np.isrealobj(x)
         nfft = len(x)
         dt = 1.0/self.fs
         
@@ -110,6 +113,7 @@ class FftFilter(object):
 
         # ifft
         x = np.fft.ifft(X, n=nfft)
+        if isreal: x = x.real # keep complex data (e.g. MIR, CSS) complex
         
         return x
 
@@ -123,6 +127,7 @@ class ThresholdFftFilter(object):
         self.nbins = nbins
 
     def apply(self, x):
+        isreal = np.isrealobj(x)
         nfft = len(x)
         dt = 1.0/self.fs
         
@@ -156,6 +161,7 @@ class ThresholdFftFilter(object):
 
         # ifft
         x = np.fft.ifft(X, n=nfft)
+        if isreal: x = x.real # keep complex data (e.g. MIR, CSS) complex
         
         return x
 
