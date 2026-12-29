@@ -208,8 +208,8 @@ def load_data(A, p, clist, trange, norm, strict=True, check_gaps=True):
         A.add_data(dev=device, shot=shot, clist=list(clist), trange=trange, norm=norm)
     except Exception as e:
         traceback.print_exc()
-        raise GuiError('Cannot load {:s} ... of {:s} #{:d} in [{:g}, {:g}] ms\n{:s} : {}\n\nCheck the shot, channel names, and time window.'.format(
-            clist[0], device, shot, trange[0]*1000, trange[1]*1000, type(e).__name__, e))
+        raise GuiError('Cannot load {:s} ... of {:s} #{:d} in [{:g}, {:g}] s\n{:s} : {}\n\nCheck the shot, channel names, and time window.'.format(
+            clist[0], device, shot, trange[0], trange[1], type(e).__name__, e))
 
     D = A.Dlist[-1]
     if D.data is None or D.time is None or len(D.clist) == 0 or np.size(D.data) == 0 or len(D.time) < 2:
@@ -230,8 +230,8 @@ def load_data(A, p, clist, trange, norm, strict=True, check_gaps=True):
 
     gaps = find_gaps(D.time)
     if len(gaps) > 0 and check_gaps:
-        notes.append('Data of {:s} are not continuous : {:d} gap(s), the first one at [{:g}, {:g}] ms. Results across a gap are not reliable'.format(
-            clist[0], len(gaps), D.time[gaps[0]]*1000, D.time[gaps[0] + 1]*1000))
+        notes.append('Data of {:s} are not continuous : {:d} gap(s), the first one at [{:.4f}, {:.4f}] s. Results across a gap are not reliable'.format(
+            clist[0], len(gaps), D.time[gaps[0]], D.time[gaps[0] + 1]))
 
     if not np.all(np.isfinite(D.data)):
         bad = [c for c, v in zip(D.clist, D.data) if not np.all(np.isfinite(v))]
@@ -244,7 +244,13 @@ def load_data(A, p, clist, trange, norm, strict=True, check_gaps=True):
     if flat and check_gaps:
         if len(flat) == len(D.clist):
             raise GuiError('No signal (constant value) in ' + ', '.join(flat))
-        notes.append('No signal (constant value) in ' + ', '.join(flat))
+        notes.append('No signal (constant value) in ' + ', '.join(flat) + ' : its plots are empty or meaningless')
+    if check_gaps:
+        for c, v in zip(D.clist, D.data):
+            if c in flat or np.iscomplexobj(v): continue
+            ratio = max(np.mean(v == np.max(v)), np.mean(v == np.min(v)))
+            if ratio > 0.05:
+                notes.append('Saturated signal in {:s} : {:.0f} % of the samples are at the same limit value'.format(c, ratio*100))
 
     return notes
 
@@ -283,7 +289,7 @@ def apply_filter(A, p, dnum):
 
 
 def transform(A, p, full=None, fourier=False):
-    """FFT or CWT with the basic parameters. full, fourier : overwrite the GUI options"""
+    """FFT or CWT with the basic parameters. full, fourier : overwrite the GUI options. return warnings"""
     basic = p['ANALYSIS']['basicParameters']
     cmode = 'Fourier' if fourier else basic['cmode']
     if not cmode:
@@ -300,8 +306,8 @@ def transform(A, p, full=None, fourier=False):
         for D in A.Dlist:
             gaps = find_gaps(D.time)
             if len(gaps) > 0:
-                raise GuiError('Data are not continuous (gap at [{:g}, {:g}] ms)\nSet the analysis time window without gaps'.format(
-                    D.time[gaps[0]]*1000, D.time[gaps[0] + 1]*1000))
+                raise GuiError('Data are not continuous (gap at [{:.4f}, {:.4f}] s)\nSet the analysis time window without gaps'.format(
+                    D.time[gaps[0]], D.time[gaps[0] + 1]))
     if cmode == 'wavelet' and any(np.iscomplexobj(D.data) for D in A.Dlist):
         raise GuiError('The wavelet basis supports real data only. Use the Fourier basis for complex data')
 
@@ -319,12 +325,21 @@ def transform(A, p, full=None, fourier=False):
             raise GuiError('Check Freq. res. [kHz]')
         A.cwt(df=par['df']*1000, tavg=par['tavg'], detrend=basic['detrend'], full=int(full))
 
+    # XX*XX = 0 in one segment is enough for NaN of values normalized in each segment (coherence, corr_coef)
+    notes = []
+    for D in A.Dlist:
+        for c, cname in enumerate(D.clist):
+            num = int(np.sum(~np.any(D.spdata[c], axis=1)))
+            if num > 0:
+                notes.append(f'{cname} has no fluctuation in {num} of {D.bins} segments : coherence and correlation coefficient cannot be calculated (empty plot)')
+    return notes
+
 
 def get_trange(p):
     t1, t2 = p['ANALYSIS']['basicParameters']['analysisTime']
     if t1 >= t2:
-        raise GuiError('Check Analysis time window [ms]')
-    return [t1/1000, t2/1000]
+        raise GuiError('Check Analysis time window [s]')
+    return [t1, t2]
 
 
 def load_pairs(p, equal=False):
@@ -444,7 +459,7 @@ def load_channels(p, diag):
     except Exception as e:
         traceback.print_exc()
         raise GuiError(f'Cannot get channels of {diag} for {device} #{shot}\n{type(e).__name__} : {e}')
-    eq = read_efit(device, shot, np.mean(p['ANALYSIS']['basicParameters']['analysisTime'])) if is_rz else None
+    eq = read_efit(device, shot, np.mean(p['ANALYSIS']['basicParameters']['analysisTime'])*1000) if is_rz else None
     return names, np.asarray(rpos), np.asarray(zpos), is_rz, eq
 
 
@@ -589,9 +604,7 @@ class RawDataFigure:
     def on_xlim(self, ax):
         if self.drawing: return # not zoomed by users
         t1, t2 = sorted(ax.get_xlim())
-        digits = 0 if t2 - t1 > 0.02 else 2
-        window = [round(float(t)*1000, digits) for t in (t1, t2)] # [ms]
-        if digits == 0: window = [int(t) for t in window]
+        window = [round(float(t), 3 if t2 - t1 > 0.02 else 5) for t in (t1, t2)] # [s]
         if window[0] < window[1]: self.set_time(window)
 
     def plot_spectrogram(self, event=None):
@@ -680,7 +693,7 @@ def load_cross_spectrogram(p):
     for clist in [ch1, ch2]:
         notes += load_data(A, p, clist, get_trange(p), 1)
     A.list_data()
-    transform(A, p, fourier=True)
+    notes += transform(A, p, fourier=True)
     return A, notes
 
 
@@ -719,7 +732,7 @@ def load_correlation(p, pkind):
     if pkind == 'image' and len(p['DIAG']['target_channels']) < 4:
         raise GuiError('Select 4 or more target channels for the image')
     A, notes = load_pairs(p)
-    transform(A, p, full=1) # full spectrum is necessary
+    notes += transform(A, p, full=1) # full spectrum is necessary
     results = {}
     if pkind == 'raw':
         A.correlation(done=0, dtwo=1)
@@ -761,7 +774,7 @@ def load_linear(p, pkind):
             raise GuiError('Reference and target channels of each pair should have different positions')
         if p['ANALYSIS']['linearSpecPara']['kstep'] <= 0:
             raise GuiError('K step should be larger than 0')
-    transform(A, p)
+    notes += transform(A, p)
     results = {}
     if pkind != 'SKw':
         names = ['Cross power', 'Coherence', 'Cross phase'] if pkind == 'raw' else ['Cross RMS', 'Summed coherence', 'Phase velocity']
@@ -793,7 +806,7 @@ def plot_linear(root, outputs, p, pkind, A, results):
 #### ====================== nonlinSpecAnalysis ======================
 def load_bicoherence(p):
     A, notes = load_pairs(p)
-    transform(A, p, full=1) # full spectrum is necessary
+    notes += transform(A, p, full=1) # full spectrum is necessary
     return A, notes
 
 

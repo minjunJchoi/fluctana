@@ -2,7 +2,7 @@
 fluctana GUI : python3 tkinter version of the OMFIT module "Fluctana"
 
   python3 fluctana_gui.py
-  python3 fluctana_gui.py -dev KSTAR -shot 23359 -time 6800 7000
+  python3 fluctana_gui.py -dev KSTAR -shot 23359 -trange 6.8 7.0
 
 Layout and functions of the buttons follow docs/OMFIT-Fluctana Tutorial.pdf
   omfitx.py           : widgets with the look of OMFITx
@@ -36,14 +36,14 @@ NODE_HELP = 'Use the MDSplus node name for data archived in the MDSplus server.'
 
 
 def initial_settings():
-    # SettingsNamelist.txt of the OMFIT module (parts used in the GUI)
+    # SettingsNamelist.txt of the OMFIT module (parts used in the GUI), except analysisTime in [s]
     return {
         'EXPERIMENT': {'device': 'KSTAR', 'shot': 23359},
         'DIAG': {'ref_diagnostics': 'ECEI_GT', 'ref_channels': [], 'target_diagnostics': 'ECEI_GT', 'target_channels': []},
         'ANALYSIS': {
             'checkParameters': {'sample_diagnostics': 'ECEI_GT', 'sample_channels': [], 'sample_ch1': ['MC1T05'], 'sample_ch2': ['MC1T06']},
             'basicParameters': {
-                'analysisTime': [2300, 2400], 'detrend': False, 'norm': 1, 'cmode': 'Fourier',
+                'analysisTime': [2.3, 2.4], 'detrend': False, 'norm': 1, 'cmode': 'Fourier',
                 'Fourier': {'nfft': 512, 'full': False, 'window': 'hann', 'overlap': 0.5},
                 'wavelet': {'mother': 'morlet', 'tavg': 2000, 'df': 5, 'full': False}},
             'filterParameters': {'applyForRef': False, 'applyForTgt': False, 'SVD': {'cutoff': 1.0},
@@ -314,7 +314,7 @@ class FluctanaGUI:
         separator(parent, 'Basic parameters')
         basic = self.settings['ANALYSIS']['basicParameters']
 
-        self.time = self.field(Entry, parent, basic, 'analysisTime', 'Analysis time window [ms]', parse=parse_pair, default=[2300, 2400],
+        self.time = self.field(Entry, parent, basic, 'analysisTime', 'Analysis time window [s]', parse=parse_pair, default=[2.3, 2.4],
                                help='The analysis will be done using the data of this period.')
         self.time.pack(fill='x')
 
@@ -537,12 +537,12 @@ def main():
     parser = argparse.ArgumentParser(description='fluctana GUI')
     parser.add_argument('-dev', choices=scripts.DEVICES, default='KSTAR', help='device')
     parser.add_argument('-shot', type=int, default=23359, help='shot number')
-    parser.add_argument('-time', type=parse_number, nargs=2, metavar=('T1', 'T2'), help='analysis time window [ms]')
+    parser.add_argument('-trange', type=parse_number, nargs=2, metavar=('T1', 'T2'), help='analysis time window [s]')
     a = parser.parse_args()
 
     settings = initial_settings()
     settings['EXPERIMENT'].update(device=a.dev, shot=a.shot)
-    if a.time: settings['ANALYSIS']['basicParameters']['analysisTime'] = a.time
+    if a.trange: settings['ANALYSIS']['basicParameters']['analysisTime'] = a.trange
 
     plt.ion() # figures do not block the GUI
     root = tk.Tk()
