@@ -2011,8 +2011,7 @@ class App:
 
     def quit(self):
         self.playing = False
-        self.root.quit()
-        self.root.destroy()
+        self.root.quit() # the process ends after mainloop(); destroy() here would send resize events to widgets already destroyed (X11)
 
     # ------------------------------------------------------------- plots
     def ftext(self):
