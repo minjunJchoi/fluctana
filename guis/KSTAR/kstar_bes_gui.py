@@ -83,6 +83,7 @@ Keys (outside the entry fields) : [left/right or a/d] prev/next step, [up/down o
 
 import sys, os
 import argparse
+import copy
 import contextlib
 import io
 import queue
@@ -2371,7 +2372,7 @@ class App:
         ax = self.img_ax
         ax.clear()
         name = 'viridis' if positive else 'RdBu_r'
-        cm = (matplotlib.colormaps[name] if hasattr(matplotlib, 'colormaps') else matplotlib.cm.get_cmap(name)).copy() # colormaps : not in matplotlib older than 3.5
+        cm = copy.deepcopy(matplotlib.colormaps[name] if hasattr(matplotlib, 'colormaps') else matplotlib.cm.get_cmap(name)) # matplotlib < 3.5 : no colormaps, < 3.4 : no copy()
         cm.set_bad('lightgray')
         interp = self.interp.get()
         out = interp_image(b.R, b.z, img, interp) if interp != 'none' else None
