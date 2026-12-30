@@ -988,7 +988,7 @@ class Toolbar(NavigationToolbar2Tk):
 class App:
     def __init__(self, root):
         self.root = root
-        root.title('KSTAR BES viewer')
+        root.title('KSTAR BES GUI')
         self.bold = tk.font.nametofont('TkDefaultFont').copy()
         self.bold.configure(weight='bold')
 
@@ -1902,7 +1902,7 @@ class App:
             off = bes.arr.no_signal([vals['t0'], vals['t1']])
             if off > 0: notes.append(f'no BES signal (beam off) in {max(1, round(100*off))} % of the BES time range')
             self.set_status(f'loaded #{self.shot}' + (' (' + '; '.join(notes) + ')' if notes else ''), 'warn' if notes else 'info')
-            self.root.title(f'KSTAR BES viewer - #{self.shot}')
+            self.root.title(f'KSTAR BES GUI - #{self.shot}')
             self.plot_ece()
             self.fill_channels()
             self._trace_key = None # new data : trace lines again
