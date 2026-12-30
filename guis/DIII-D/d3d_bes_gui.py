@@ -2434,7 +2434,7 @@ class App:
         ax = self.img_ax
         ax.clear()
         name = 'viridis' if positive else 'RdBu_r'
-        cm = copy.deepcopy(matplotlib.colormaps[name] if hasattr(matplotlib, 'colormaps') else matplotlib.cm.get_cmap(name)) # matplotlib < 3.5 : no colormaps, < 3.4 : no copy()
+        cm = copy.copy(matplotlib.colormaps[name] if hasattr(matplotlib, 'colormaps') else matplotlib.cm.get_cmap(name)) # matplotlib < 3.5 : no colormaps, < 3.4 : no copy()
         cm.set_bad('lightgray')
         interp = self.interp.get()
         out = interp_image(b.R, b.z, img, interp) if interp != 'none' else None

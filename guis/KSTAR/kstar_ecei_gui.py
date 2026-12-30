@@ -143,7 +143,7 @@ TL_PANELS = [
 
 def get_cmap(name):
     """Copy of a colour map (matplotlib < 3.5 : no matplotlib.colormaps, < 3.4 : no Colormap.copy())"""
-    return copy.deepcopy(matplotlib.colormaps[name] if hasattr(matplotlib, 'colormaps') else matplotlib.cm.get_cmap(name))
+    return copy.copy(matplotlib.colormaps[name] if hasattr(matplotlib, 'colormaps') else matplotlib.cm.get_cmap(name))
 
 
 def spectrogram(t, y, df, fmax, overlap=0.5, max_col=None, y2=None, avg=0, fs=None, bad=None):
