@@ -7,6 +7,7 @@ HELP['shot'] = ('Reference shot', """\
 
 Shot, Time [s], +- dt [s]
   /Users/mjchoi/Work/data/WEST/{shot:06d}/WEST.{shot:06d}.h5 에서 Time +- dt 구간 평균을 읽는다.
+  (환경변수 FLUCTANA_DATA가 있으면 $FLUCTANA_DATA/WEST/ 에서 읽는다.)
   읽는 값: Bt, Ip, 선평균 밀도 nbar, P_LH1 / P_LH2, N_LH1 / N_LH2, NICE 평형(EQ_1: R_axis, a, elongation, q profile),
   SECE Te (HFS 채널을 fit해 Te0, alpha_T를 정함), ECE 채널 위치(RPOS).
 

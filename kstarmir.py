@@ -7,8 +7,11 @@
 # Acknowledgement : Dr. Y. Nam and Prof. G.S. Yun
 #
 
+import os
 import numpy as np
 import h5py
+
+from datapath import data_path
 
 MNUM = 10000000  # totla number of samples in an ECEI channel
 VN = 16  # number of vertical arrays
@@ -34,6 +37,9 @@ class KstarMir(object):
             self.data_path = '/eceidata2/exp_2021/'
         elif 30540 < shot:
             self.data_path = '/eceidata2/exp_2022/'
+
+        if not os.path.exists(self.data_path):
+            self.data_path = data_path('KSTAR/mir_data', self.data_path) # $FLUCTANA_DATA if it is set
 
         self.clist = self.expand_clist(clist)
 

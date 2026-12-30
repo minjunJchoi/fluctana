@@ -22,12 +22,14 @@ import matplotlib.pyplot as plt
 import filtdata as ft
 
 from MDSplus import Connection
+from datapath import data_path
 
 # MIR tree on MDSplus server, MIR data path
 MIR_TREE = 'MIR'
 MIR_PATH = '/home/users/mjchoi/data/KSTAR/mir_data/' # on nKSTAR
 if not os.path.exists(MIR_PATH):
     MIR_PATH = '/Users/mjchoi/Work/data/KSTAR/mir_data/' # on local machine
+MIR_PATH = data_path('KSTAR/mir_data', MIR_PATH) # $FLUCTANA_DATA if it is set
 
 # MDSplus server address
 MDSPLUS_SERVER = os.environ.get('MDSPLUS_SERVER', 'mdsr.kstar.kfe.re.kr:8005')

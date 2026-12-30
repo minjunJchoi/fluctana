@@ -9,6 +9,7 @@ Acknowledgement: Dr. S. Joung
 import os
 import numpy as np
 import h5py
+from datapath import data_path
 try: 
     import omfit_classes.omfit_mds as om
 except ImportError:
@@ -17,6 +18,7 @@ except ImportError:
 BES_PATH = '/cscratch/share/choiminjun/bes_data/' # omega or local path
 if not os.path.exists(BES_PATH):
     BES_PATH = '/Users/mjchoi/Work/data/DIIID/bes_data/' # on local machine
+BES_PATH = data_path('DIIID/bes_data', BES_PATH) # $FLUCTANA_DATA if it is set
 
 
 class DiiidBes(object):

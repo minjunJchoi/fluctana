@@ -18,8 +18,10 @@ from scipy import signal
 import kstar_io as kio
 from kstar_efit import time_scale
 from kstardata import mc_pos # fluctana, path set by kstar_io
+from datapath import data_path
 
 BES_PATHS = ('/home/users/mjchoi/data/KSTAR/bes_data/', '/Users/mjchoi/Work/data/KSTAR/bes_data/') # nKSTAR, local (kstarbes.py)
+if os.environ.get('FLUCTANA_DATA'): BES_PATHS = (data_path('KSTAR/bes_data', None),)
 LSB = 1/32768     # [V] step of the BES digitizer
 OFFSET_TIME = 0.01 # [s] BES offset : median of the first samples, before the plasma light
 ECE_RES = 1e-4    # [s] ECE of the viewer : averages over this time

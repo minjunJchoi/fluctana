@@ -18,12 +18,14 @@ import matplotlib.pyplot as plt
 import filtdata as ft
 
 from MDSplus import Connection
+from datapath import data_path
 
 # ECEI tree on MDSplus server, ECEI data path
 ECEI_TREE = 'ECEI'
 ECEI_PATH = '/home/users/mjchoi/data/KSTAR/ecei_data/' # on nKSTAR
 if not os.path.exists(ECEI_PATH):
     ECEI_PATH = '/Users/mjchoi/Work/data/KSTAR/ecei_data/' # on local machine
+ECEI_PATH = data_path('KSTAR/ecei_data', ECEI_PATH) # $FLUCTANA_DATA if it is set
 
 # MDSplus server address
 MDSPLUS_SERVER = os.environ.get('MDSPLUS_SERVER', 'mdsr.kstar.kfe.re.kr:8005')

@@ -10,6 +10,7 @@ import os
 import numpy as np
 import h5py
 import filtdata as ft
+from datapath import data_path
 try: 
     import omfit_classes.omfit_mds as om
 except ImportError:
@@ -18,6 +19,7 @@ except ImportError:
 ECEI_PATH = '/Users/mjchoi/Desktop/ecei_data/' # omega or local path
 if not os.path.exists(ECEI_PATH):
     ECEI_PATH = '/Users/mjchoi/Work/data/DIIID/ecei_data/' # on local machine
+ECEI_PATH = data_path('DIIID/ecei_data', ECEI_PATH) # $FLUCTANA_DATA if it is set
 
 class DiiidEcei():
     def __init__(self, shot, clist, savedata=False):

@@ -14,6 +14,7 @@ import h5py
 import matplotlib.pyplot as plt
 
 import filtdata as ft
+from datapath import data_path
 
 ENUM = 5000000  # totla number of samples in an ECEI channel
 VN = 24  # number of vertical arrays
@@ -49,7 +50,7 @@ class KstarEcei(object):
             self.data_path = '/eceidata2/exp_2022/'
 
         if not os.path.exists(self.data_path):
-            self.data_path = '/Users/mjchoi/Work/data/KSTAR/ecei_data/' # on local machine
+            self.data_path = data_path('KSTAR/ecei_data', '/Users/mjchoi/Work/data/KSTAR/ecei_data/') # $FLUCTANA_DATA or local machine
 
         self.clist = self.expand_clist(clist)
 

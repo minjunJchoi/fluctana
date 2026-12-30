@@ -25,6 +25,7 @@ import numpy as np
 import h5py
 # import pidly
 import traceback
+from datapath import data_path
 try:
     import omfit_classes.omfit_mds as om
 except ImportError:
@@ -54,6 +55,7 @@ TREE_CNAME = re.compile(r'^({:s})(\d+)$'.format('|'.join(TREE_CHANNELS.keys())),
 KEYDIAG_PATH = '/cscratch/share/choiminjun/keydiag_data/' # on omega
 if not os.path.exists('/cscratch/share/choiminjun/'):
     KEYDIAG_PATH = '/Users/mjchoi/Work/data/DIIID/keydiag_data/' # on local machine
+KEYDIAG_PATH = data_path('DIIID/keydiag_data', KEYDIAG_PATH) # $FLUCTANA_DATA if it is set
 
 # clists saved in hdf5 file; each clist is one kind of data
 # (pointnames found without tree name; a channel that is not found is skipped and listed at the end)

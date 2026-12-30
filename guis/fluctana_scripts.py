@@ -16,6 +16,7 @@ p is a copy of the GUI settings (same structure as SettingsNamelist.txt of the O
 """
 
 import glob
+import inspect
 import os
 import re
 import socket
@@ -38,6 +39,7 @@ import westdata
 import diiidbes
 import diiidecei
 import hl3data
+from datapath import data_path
 from fluctana import FluctAna, KstarEcei, KstarEceiRemote, KstarBes, DiiidBes
 
 from omfitx import FigureNotebook, GuiError
@@ -50,11 +52,14 @@ ECEI_REMOTE = 35000 # KSTAR ECEI data are in the MDSplus server from this shot (
 
 EFIT_TREE = 'EFIT01'
 # local g-files {device : pattern}
-EFIT_FILES = {'KSTAR': ['/home/users/mjchoi/data/KSTAR/' + EFIT_TREE + '/EXP{0:06d}/g{0:06d}.*',
-                        '/Users/mjchoi/Work/data/KSTAR/' + EFIT_TREE + '/EXP{0:06d}/g{0:06d}.*'],
-              'DIII-D': ['/Users/mjchoi/Work/data/DIIID/efit_data/g{0:06d}.*'],
+GFILE = EFIT_TREE + '/EXP{0:06d}/g{0:06d}.*' # e.g. EFIT01/EXP023359/g023359.006900
+EFIT_FILES = {'KSTAR': ['/home/users/mjchoi/data/KSTAR/' + GFILE, '/Users/mjchoi/Work/data/KSTAR/' + GFILE],
+              'DIII-D': ['/Users/mjchoi/Work/data/DIIID/' + GFILE],
               'HL-3': [hl3data.HL3_PATH + '{0:06d}/equilibrium/g{0:06d}.*'],
               'WEST': []}
+if os.environ.get('FLUCTANA_DATA'):
+    EFIT_FILES['KSTAR'] = [data_path('KSTAR', None) + GFILE]
+    EFIT_FILES['DIII-D'] = [data_path('DIIID', None) + GFILE]
 
 
 #### ====================== Channels (OMFITlib_general) ======================
@@ -518,8 +523,10 @@ class ChannelSelector:
             ax.margins(0.1)
         ax.legend(loc='upper right')
 
+        # 'props' was 'rectprops' before matplotlib 3.5
+        props = 'props' if 'props' in inspect.signature(RectangleSelector.__init__).parameters else 'rectprops'
         self.selector = RectangleSelector(ax, self.select, useblit=False, button=[1], minspanx=5, minspany=5, spancoords='pixels',
-                                          interactive=False, props=dict(edgecolor='black', alpha=1, fill=False))
+                                          interactive=False, **{props: dict(edgecolor='black', alpha=1, fill=False)})
         self.fig.canvas.mpl_connect('key_press_event', self.on_key)
         self.fig._fluctana = self # keep the reference while the figure is open
         plt.show()

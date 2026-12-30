@@ -22,6 +22,7 @@ import traceback
 
 import numpy as np
 import h5py
+from datapath import data_path
 try:
     import imas_west as iw
 except ImportError:
@@ -31,6 +32,7 @@ except ImportError:
 WEST_PATH = os.path.expanduser('~/data/WEST/') # on altair
 if not os.path.exists(WEST_PATH):
     WEST_PATH = '/Users/mjchoi/Work/data/WEST/' # on local machine
+WEST_PATH = data_path('WEST', WEST_PATH) # $FLUCTANA_DATA if it is set
 
 # clists saved in hdf5 file; each clist is read by one WestData instance (one kind of data)
 HDF5_CLIST = [['Ip'], ['Bt'], ['P_LH1-2'], ['N_LH1-2'], ['P_ICH1-3'], ['P_ECH'], ['P_Ohm'], ['V_loop'], ['ne'], ['P_rad', 'P_rad_core'],

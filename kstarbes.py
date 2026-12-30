@@ -21,12 +21,14 @@ import os
 import numpy as np
 import matplotlib.pyplot as plt
 import h5py
+from datapath import data_path
 
 # BES tree
 BES_TREE = 'KSTAR'
 BES_PATH = '/home/users/mjchoi/data/KSTAR/bes_data/' # on nKSTAR
 if not os.path.exists(BES_PATH):
     BES_PATH = '/Users/mjchoi/Work/data/KSTAR/bes_data/' # on local machine
+BES_PATH = data_path('KSTAR/bes_data', BES_PATH) # $FLUCTANA_DATA if it is set
 
 # MDSplus server address
 MDSPLUS_SERVER = os.environ.get('MDSPLUS_SERVER', 'mdsr.kstar.kfe.re.kr:8005')
