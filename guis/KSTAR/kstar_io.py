@@ -1,5 +1,6 @@
 #!/usr/bin/env python
-"""KSTAR data access (MDSplus) for the HCD planner (kstar_hcd_gui.py).
+"""KSTAR data access (MDSplus) for the HCD planner (kstar_hcd_gui.py) and the viewers kstar_bes_gui.py and kstar_ecei_gui.py
+(ECE, Mirnov coils and the signals of the Timeline tab : second half of this file).
 
 Signal names, scales and channel positions follow fluctana/dev, two folders above this file (another path : $FLUCTANA_DIR):
   analysis/check_kstar_plasma_control.py  time traces (Ip, Bt, NBI, ECH, ne, D-alpha, ...)
@@ -18,6 +19,7 @@ import sys
 import threading
 
 import numpy as np
+from scipy import signal
 
 HERE = os.path.dirname(os.path.abspath(__file__))              # fluctana/dev/guis/KSTAR
 FLUCTANA = os.environ.get('FLUCTANA_DIR', os.path.dirname(os.path.dirname(HERE)))
@@ -25,6 +27,7 @@ FLUCTANA = os.environ.get('FLUCTANA_DIR', os.path.dirname(os.path.dirname(HERE))
 for _p in (FLUCTANA, os.path.join(FLUCTANA, 'analysis'), os.path.join(FLUCTANA, 'examples')):
     if os.path.isdir(_p) and _p not in sys.path:
         sys.path.append(_p)
+from kstardata import mc_pos # fluctana
 
 MDSPLUS_SERVER = os.environ.get('MDSPLUS_SERVER', 'mdsr.kstar.kfe.re.kr:8005')
 N_WORKERS = 8                             # connections of a parallel read (one per thread)
@@ -172,6 +175,30 @@ class Mds:
             return None
         return t, v
 
+    def in_range(self, node, trange, dt=None, tree='KSTAR', uniform=False):
+        """time [s], data of a node in a time range, dt [s] : reduced by the server (None : all samples). uniform : time from the
+        first and the last sample, for long signals. The server can ignore the time range and send all samples (ECE of old shots,
+        e.g. 13728 and 18945, and their Mirnov coils), so the time is checked and only the samples of the range are read."""
+        n = '\\' + node
+        ctx = f'setTimeContext({trange[0]:.7f},{trange[1]:.7f},{f"{dt:g}" if dt else "*"}),'
+        try:
+            if uniform:
+                t1, t2, num = np.asarray(self.get(f'{ctx}_t = data(dim_of({n})), [_t[0], _t[size(_t) - 1], size(_t)]', tree), float)
+                t = np.linspace(t1, t2, int(num))
+            else:
+                t = np.asarray(self.get(f'{ctx}dim_of({n})', tree), float).ravel()
+            tol = 1.5*(t[-1] - t[0])/max(1, len(t) - 1) # one sample more at the ends is allowed
+            if t[0] >= trange[0] - tol and t[-1] <= trange[1] + tol:
+                y = np.asarray(self.get(ctx + n, tree), float).ravel()
+            else:
+                i1, i2 = np.searchsorted(t, (trange[0] - 1e-9, trange[1] + 1e-9))
+                if i2 - i1 < 2: raise ValueError(f'no {node} data in {trange[0]:g}-{trange[1]:g} s')
+                t, y = t[i1:i2], np.asarray(self.get(f'{ctx}_y = data({n}), _y[{i1} : {i2 - 1}]', tree), float).ravel()
+        finally:
+            self.reset_context()
+        if len(t) != len(y): raise ValueError(f'{node} : {len(t)} times, {len(y)} samples')
+        return t, y
+
     def reset_context(self):
         try:
             self.c.get('setTimeContext()')
@@ -261,7 +288,8 @@ def ece_names(shot):
 
 
 def ece_positions(m):
-    """(channel names, R [m]) of the ECE (2nd harmonic cold resonance, <ch>:RPOS2ND)."""
+    """(channel names, R [m]) of the ECE (2nd harmonic cold resonance, <ch>:RPOS2ND). Shots without stored positions
+    (e.g. 22663, 23359, 26004) : calculated by ece_resonance."""
     names = ece_names(m.shot)
     try:
         R = np.asarray(m.get('[' + ','.join(f'\\{c}:RPOS2ND' for c in names) + ']'), float)
@@ -270,7 +298,29 @@ def ece_positions(m):
         R = np.full(len(names), np.nan)
         for i, c in enumerate(names):
             R[i] = _float(m.value(f'\\{c}:RPOS2ND'))
+    lost = ~np.isfinite(R)
+    if lost.any():
+        calc = ece_resonance(m, names)
+        R = np.where(lost, calc, R)
+        n = int(np.isfinite(R[lost]).sum())
+        if n > 0:
+            print(f'ECE of {m.shot} : no stored position of {n} channels, calculated from <ch>:FREQ and the TF current')
     return names, R
+
+
+def ece_resonance(m, names):
+    """R [m] of the 2nd harmonic cold resonance from the frequency <ch>:FREQ [GHz] and the TF current (median of 0-5 s, vacuum
+    field); NaN if they cannot be read. 1-3 mm smaller than the stored RPOS2ND (13728, 18945, 28330, 30291, 37389)."""
+    tf = m.signal('PCITFMSRD', dt=0.1)
+    on = (tf[0] > 0) & (tf[0] < 5) if tf is not None else np.zeros(1, bool)
+    if not on.any():
+        return np.full(len(names), np.nan)
+    try:
+        f = np.asarray(m.get('[' + ','.join(f'\\{c}:FREQ' for c in names) + ']'), float).reshape(len(names), -1)[:, 0]
+    except Exception:
+        f = np.array([_float(m.value(f'\\{c}:FREQ')) for c in names])
+    bt = BT_PER_A * float(np.median(tf[1][on]))
+    return np.array([ec_resonance(bt, x, 2) for x in f])
 
 
 def ece_assemble(names, R, series):
@@ -351,4 +401,152 @@ def ec_meta(m):
         out[n] = dict(gyro=m.value(f'{b}:GYRO_NAME'), freq=_float(m.value(f'{b}:FREQ')),
                       port=m.value(f'{b}:PORT'), rl=_float(m.value(f'{b}.LAUN:LAUNCH_R')),
                       zl=_float(m.value(f'{b}.LAUN:LAUNCH_Z')))
+    return out
+
+
+# ================================================================ signals of the viewers (kstar_bes_gui.py, kstar_ecei_gui.py)
+ECE_RES = 1e-4    # [s] ECE of the viewer : averages over this time
+MIRNOV = ('MC1T07', 'MC1T08') # default coils : toroidal array, 110.4 and 132.5 deg (kstardata/mc_pos.py); MC1T06 is dead in 2025
+MIRNOV_ANGLE = {c: float(np.degrees(a)) for arr in mc_pos.get_mc_pos() for c, a in arr.items()} # MC1T01-20 toroidal, MC1P01-22 poloidal [deg]
+MIRNOV_FS = 5e5   # [Hz] Mirnov data (2 MHz) are reduced to this rate, with an anti-aliasing filter
+
+
+def time_scale(tree):
+    """EFIT times are in ms, except the real-time EFIT (s) (geqdsk_dk_MDS.py)."""
+    return 1.0 if tree.upper().startswith('EFITRT') else 1e-3
+
+
+def block_average(t, y, res):
+    n = int(round(res/np.median(np.diff(t)))) if res > 0 and len(t) > 1 else 1
+    if n <= 1 or len(t) < n: return t, y
+    m = len(t)//n
+    return t[:m*n].reshape(m, n).mean(axis=1), y[:m*n].reshape(m, n).mean(axis=1)
+
+
+def low_pass(t, y, fc):
+    """Zero phase low pass at fc [Hz] of the levels y [channel, time]."""
+    fs = 1/np.median(np.diff(t))
+    return signal.sosfiltfilt(signal.butter(2, fc, fs=fs, output='sos'), y, axis=-1)
+
+
+# ---------------------------------------------------------------- ECE of the viewers
+def ece_data(shot, trange, Rrange):
+    """time [s], R [cm], Te [keV] [channel, time], names of the ECE channels in Rrange [m], sorted by R.
+    Offset : average over -0.5 to -0.1 s. Channels without a signal are left out."""
+    names, R = parallel(shot, [ece_positions])[0]
+    sel = [k for k in np.argsort(R) if np.isfinite(R[k]) and Rrange[0] <= R[k] <= Rrange[1]]
+    if not sel: raise ValueError(f'no ECE channel in R {Rrange[0]:g}-{Rrange[1]:g} m')
+    dt = (trange[1] - trange[0])/50000 if trange[1] - trange[0] > 1 else None # long : reduced by the server
+    def read(m, c):
+        t, y = m.in_range(c, trange, dt)
+        if len(t) < 3: return None
+        return *block_average(t, y, ECE_RES), np.mean(m.in_range(c, (-0.5, -0.1), 1e-3, uniform=True)[1])
+    res = parallel(shot, [lambda m, c=names[k]: read(m, c) for k in sel])
+    ch = [(k, r) for k, r in zip(sel, res) if isinstance(r, tuple) and np.isfinite(r[1]).all() and np.std(r[1]) > 0]
+    if not ch: raise ValueError(f'no ECE data in {trange[0]:g}-{trange[1]:g} s')
+    t = max((r[0] for _, r in ch), key=len)
+    if len(t) < 3: raise ValueError(f'less than 3 ECE samples in {trange[0]:g}-{trange[1]:g} s')
+    Te = np.array([(r[1] if len(r[0]) == len(t) else np.interp(t, r[0], r[1])) - r[2] for _, r in ch])*1e-3
+    return t, np.array([R[k] for k, _ in ch])*100, Te, [names[k] for k, _ in ch]
+
+
+# ---------------------------------------------------------------- Mirnov coils
+def mirnov_level(shot, trange):
+    """Signal of every Mirnov coil in a short time range : {name: rms [mV] of 2-200 kHz, without spikes (median), None : no data}"""
+    def level(m, c):
+        t, y = m.in_range(f'{c}:FOO', trange, uniform=True)
+        y = signal.sosfiltfilt(signal.butter(4, [2e3, 2e5], 'bandpass', fs=1/(t[1] - t[0]), output='sos'), y)
+        return 1.4826e3*float(np.median(np.abs(y)))
+    res = parallel(shot, [lambda m, c=c: level(m, c) for c in MIRNOV_ANGLE])
+    return {c: r if isinstance(r, float) else None for c, r in zip(MIRNOV_ANGLE, res)}
+
+
+def mirnov_data(shot, trange, pad, coils=MIRNOV, have=None):
+    """time, data [V] of the two Mirnov coils in trange, with pad [s] on both sides, names of the coils ; second data None :
+    not available. have : result for a longer time range, used if it contains trange and is of the same coils."""
+    a, b = trange[0] - pad, trange[1] + pad
+    if have is not None and have[3] == tuple(coils) and have[0][0] <= trange[0] and trange[1] <= have[0][-1]:
+        ok = slice(*np.searchsorted(have[0], (a, b)))
+        out = tuple(None if v is None else v[ok] for v in have[:3])
+    else:
+        def coil(m, c):
+            t, y = m.in_range(f'{c}:FOO', (a, b), uniform=True)
+            q = max(1, int(round(1/(t[1] - t[0])/MIRNOV_FS)))
+            if np.std(y) < 1e-4: raise ValueError(f'no signal of {c}')
+            y = signal.resample_poly(y - np.mean(y), 1, q).astype(np.float32)
+            return t[0] + np.arange(len(y))*q*(t[1] - t[0]), y
+        c1, c2 = parallel(shot, [lambda m, c=c: coil(m, c) for c in coils])
+        if not isinstance(c1, tuple): raise ValueError(f'no {coils[0]} data : {c1}')
+        out = c1[0], c1[1], c2[1] if isinstance(c2, tuple) and len(c2[1]) == len(c1[1]) else None
+    if len(out[0]) < 100: raise ValueError(f'no {coils[0]} data in {trange[0]:g}-{trange[1]:g} s')
+    return *out, tuple(coils)
+
+
+# ---------------------------------------------------------------- signals of the Timeline tab
+# key : candidates (node, scale), sampling [s] ; the others are in TRACES
+TL_NODES = {
+    'ip': ([('PCRC03', -1e-6)], 1e-3), 'ip_ref': ([('SYTIPREFA', -1e-6)], 0.01),
+    'ne': ([('NE_TCI01', 1.0), ('NE_INTER01', 1/1.9)], 1e-3), # second one : before the TCI, as kstarmds.py
+    'prad': ([('IRVB1_PRAD', 1.0)], 0.01), 'wdia': ([('WTOT_DLM03', 1.0)], 0.01),
+    'da': ([('POL_HA59:FOO', -1.0), ('POL_HA02', -1.0)], 0.5e-3),
+    'rmp_t': ([('PCRMPTJULI', 1e-3)], 0.01), 'rmp_m': ([('PCRMPMJULI', 1e-3)], 0.01), 'rmp_b': ([('PCRMPBJULI', 1e-3)], 0.01),
+}
+TL_EFIT = {'q95': 1.0, 'wmhd': 1e-3, 'betan': 1.0, 'betap': 1.0, 'li': 1.0}
+TL_TE_R = [1.8, 2.0, 2.15] # [m] ECE Te at the nearest channels
+
+
+def timeline_data(shot, efit='EFIT01', pad=0.1, coils=MIRNOV):
+    """Signals of the Timeline tab : dict of (time, data) ; 'range' : plasma [s], 'missing' : keys without data,
+    'mirnov' : see mirnov_data, 'te' : list of (label, time, Te [keV])."""
+    def node(m, cands, dt):
+        for n, scale in cands:
+            s = m.signal(n, dt=dt, scale=scale)
+            if s is not None and np.isfinite(s[1]).any(): return s
+    def scalar(m, k, scale):
+        v = np.asarray(m.get('\\' + k, efit), float).ravel()
+        t = np.asarray(m.get(f'dim_of(\\{k})', efit), float).ravel()*time_scale(efit)
+        return (t, v*scale) if len(v) == len(t) and len(v) > 1 else None
+    tasks = {k: lambda m, a=a: node(m, *a) for k, a in TL_NODES.items()}
+    tasks.update({k: lambda m, k=k, s=s: scalar(m, k, s) for k, s in TL_EFIT.items()})
+    heat = {'nb1': [f'pnb_1{s}' for s in 'abc'], 'nb2': [f'pnb_2{s}' for s in 'abc'], 'ec': [f'pec{n}' for n in EC_SYS]}
+    for k in sum(heat.values(), []):
+        tasks[k] = lambda m, a=TRACES[k]: m.signal(a[0], a[1], a[3], a[2])
+    tasks['pos'] = ece_positions
+    out = {'te': [], 'range': (0.0, 10.0)}
+    try:
+        res = dict(zip(tasks, parallel(shot, list(tasks.values()))))
+    except ConnectionError as e: # BES can still come from its hdf5 file
+        return {**out, 'missing': [*TL_NODES, *TL_EFIT, *heat, 'mirnov', 'te'], 'error': str(e)}
+    res = {k: v for k, v in res.items() if isinstance(v, tuple)}
+    out.update({k: res[k] for k in (*TL_NODES, *TL_EFIT) if k in res})
+    for k, keys in heat.items(): # sum of the sources ; 0 outside the times of a source
+        s = [res[j] for j in keys if j in res]
+        if s:
+            t = np.arange(min(x[0][0] for x in s), max(x[0][-1] for x in s), 5e-3)
+            out[k] = t, sum(np.interp(t, x[0], np.nan_to_num(x[1]), left=0, right=0) for x in s)
+
+    if 'ip' in out: # sign : Ip can be negative
+        t, y = out['ip']
+        ok = np.isfinite(y)*(t > -0.5)
+        sign = np.sign(np.sum(y[ok])) or 1
+        for k in ('ip', 'ip_ref'):
+            if k in out: out[k] = (out[k][0], out[k][1]*sign)
+        on = np.flatnonzero(ok*(y*sign > 0.05))
+        if len(on) > 1: out['range'] = (float(t[on[0]]), float(t[on[-1]]))
+    try: # the spectrogram is computed by draw_tl_mirnov of the GUI
+        out['mirnov'] = mirnov_data(shot, out['range'], pad, coils)
+    except Exception as e:
+        out['mirnov_error'] = str(e)
+    if 'pos' in res: # ECE nearest to TL_TE_R
+        names, R = res['pos']
+        near = [[k for k in np.argsort(np.abs(R - r))[:4] if abs(R[k] - r) < 0.05] for r in TL_TE_R] # some channels can be dead
+        ch = sorted(set(sum(near, [])))
+        sig = dict(zip(ch, parallel(shot, [lambda m, c=names[k]: m.ctx_signal(c, dt=2e-3) for k in ch]))) if ch else {}
+        for ks in near:
+            k = next((k for k in ks if isinstance(sig[k], tuple) and np.std(sig[k][1]) > 0), None)
+            if k is None: continue
+            t, y = sig[k]
+            pre = (t > -0.5)*(t < -0.1)
+            out['te'].append((f'{names[k]} (R = {R[k]:.2f} m)', t, (y - (np.mean(y[pre]) if pre.any() else 0))*1e-3))
+    out['missing'] = [k for k in (*TL_NODES, *TL_EFIT, *heat, 'mirnov', 'te') if not out.get(k)]
     return out

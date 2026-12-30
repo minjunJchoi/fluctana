@@ -1,13 +1,13 @@
 """
 KSTAR BES image viewer with ECE time traces (Tk GUI) ; the KSTAR version of DIII-D/tools/d3d_bes_gui.py
 
-    python kstar_bes_gui.py -shot 37384 -trange 4.0 4.05 -etrange 3.8 4.3
-    python kstar_bes_gui.py -shot 37384 -trange 4.0 4.05 -frange 50 200 -mode corr -ref 0208
+    python kstar_bes_gui.py -shot 28743 -trange 2.9 2.95 -etrange 2.7 3.2
+    python kstar_bes_gui.py -shot 28743 -trange 2.9 2.95 -frange 20 100 -mode corr -ref 0208
     python kstar_bes_gui.py -shot 41091 -trange 7.0 7.05 -frange 1 100 -mode std
 
 (conda base environment, ssh tunnel to the KSTAR MDSplus server open : $MDSPLUS_SERVER)
 Data are read by kstar_bes.py : BES from the hdf5 file of fluctana/dev/kstarbes.py if there is one, else from MDSplus;
-ECE, Mirnov coils, EFIT and the plasma parameters from MDSplus. It needs kstar_bes.py, kstar_io.py and kstar_efit.py next to
+ECE, Mirnov coils, EFIT and the plasma parameters by kstar_io.py from MDSplus. It needs kstar_bes.py and kstar_io.py next to
 this file, and fluctana/dev two folders above (another path : $FLUCTANA_DIR).
 Figures (save button of the toolbar) go to the folder figs next to this file.
 BES array : 4 rows (vertical) x 16 columns (radial). Channel BES_vvrr : row vv (01 : lowest), column rr (01 : smallest R).
@@ -95,8 +95,8 @@ HERE = os.path.dirname(os.path.abspath(__file__)) # fluctana/dev/guis/KSTAR
 FIG_DIR = os.path.join(HERE, 'figs') # saved figures
 
 parser = argparse.ArgumentParser(description="KSTAR BES image viewer with ECE")
-parser.add_argument("-shot", type=int, default=37384, help="shot number")
-parser.add_argument("-trange", nargs=2, type=float, default=[4.0, 4.05], help="BES time range [s]")
+parser.add_argument("-shot", type=int, default=28743, help="shot number")
+parser.add_argument("-trange", nargs=2, type=float, default=[2.9, 2.95], help="BES time range [s]")
 parser.add_argument("-etrange", nargs=2, type=float, default=None, help="ECE time range [s] (default: trange)")
 parser.add_argument("-Rrange", nargs=2, type=float, default=[1.9, 2.35], help="R range of ECE channels [m]")
 parser.add_argument("-bes", nargs='+', type=str, default=['BES_0101-0416'], help="BES channel list, a block of rows and columns (BES_vvrr : vv vertical, rr radial)")
@@ -114,7 +114,8 @@ parser.add_argument("-efit", type=str, default='EFIT01', help="EFIT tree of the 
 args = parser.parse_args()
 
 import kstar_bes as kb
-from kstar_bes import block_average
+import kstar_io as kio # ECE, Mirnov coils and the signals of the Timeline
+from kstar_io import block_average
 
 import tkinter as tk
 import tkinter.font
@@ -146,7 +147,7 @@ def normalized(Te):
         return data/np.std(data, axis=1, keepdims=True)
 
 
-# panels : (height, left axis, right axis), axis : (label, ylim, [(key, label, colour, line style)]); signals : kstar_bes.timeline_data
+# panels : (height, left axis, right axis), axis : (label, ylim, [(key, label, colour, line style)]); signals : kstar_io.timeline_data
 TL_PANELS = [
     (1.0, ('Ip [MA]', (0, None), [('ip', 'Ip', 'k', '-'), ('ip_ref', 'target', 'k', ':')]),
           ('q95', (0, 12), [('q95', 'q95', 'tab:purple', '-')])),
@@ -326,7 +327,7 @@ def spec_pad(df, avg=0):
 
 
 def mirnov_spectrogram(data, trange, df, fmax, avg, thres, **opt):
-    """time, frequency, log10 power, colour limits of the data of kstar_bes.mirnov_data (cross power if there is a second coil);
+    """time, frequency, log10 power, colour limits of the data of kstar_io.mirnov_data (cross power if there is a second coil);
     as SpecData.spectrogram. df [Hz], fmax [kHz], avg [s], thres (None : no threshold)"""
     t, y, y2 = data
     ts, f, p = spectrogram(t, y, df, np.inf if thres is not None else fmax, y2=y2, avg=avg, **opt)
@@ -365,7 +366,7 @@ class BesArray:
 
         levels = [src.level(k) for k in range(len(self.clist))]
         t, y = levels[0][0], np.array([v for _, v in levels])
-        self.tbase, self.base = t, kb.low_pass(t, y, args.fbase) # slow signal, for dI/I
+        self.tbase, self.base = t, kio.low_pass(t, y, args.fbase) # slow signal, for dI/I
         ok = (t >= trange[0])*(t <= trange[1])
         self.tlev, self.level = t[ok], y[:, ok]
         if self.level.shape[1] == 0: raise ValueError(f'no BES data in the plasma time range {trange[0]:g}-{trange[1]:g} s')
@@ -1486,7 +1487,7 @@ class App:
         grid = ttk.Frame(tab)
         grid.pack(anchor='w')
         for a, (kind, name) in enumerate((('MC1T', 'toroidal'), ('MC1P', 'poloidal'))):
-            coils = [c for c in kb.MIRNOV_ANGLE if c.startswith(kind)]
+            coils = [c for c in kio.MIRNOV_ANGLE if c.startswith(kind)]
             good = [level[c] for c in coils if level and level[c]]
             mid = np.median(good) if good else np.nan
             for half in range(2): # 11 coils in a column
@@ -1496,7 +1497,7 @@ class App:
                 for r, c in enumerate(coils[11*half:11*(half + 1)], start=1):
                     v = level[c] if level else None
                     color = 'black' if not level else 'gray' if v is None else 'black' if mid/3 < v < 3*mid else '#c05000'
-                    ttk.Label(grid, text=f'{c}  {kb.MIRNOV_ANGLE[c]:.0f} deg', foreground=color).grid(row=r, column=col, sticky='w', padx=(0, 6))
+                    ttk.Label(grid, text=f'{c}  {kio.MIRNOV_ANGLE[c]:.0f} deg', foreground=color).grid(row=r, column=col, sticky='w', padx=(0, 6))
                     for j, var in enumerate(self.coil_vars): ttk.Radiobutton(grid, value=c, variable=var).grid(row=r, column=col + 1 + j)
                     ttk.Label(grid, text='-' if v is None else f'{v:.1f}', foreground=color).grid(row=r, column=col + 3, sticky='e', padx=(4, 18))
         bar = ttk.Frame(tab)
@@ -1515,7 +1516,7 @@ class App:
         t = float(np.mean(self.etrange))
         def job():
             try:
-                self.jobs.put(('coil_level', shot, kb.mirnov_level(shot, (t - 5e-3, t + 5e-3)), None))
+                self.jobs.put(('coil_level', shot, kio.mirnov_level(shot, (t - 5e-3, t + 5e-3)), None))
             except Exception as e:
                 self.jobs.put(('coil_level', shot, {}, str(e)))
         self._start('Reading the signal level of the Mirnov coils ...', job)
@@ -1543,8 +1544,8 @@ class App:
             self.fill_channels('Mirnov'); return
         def job():
             try:
-                whole = kb.mirnov_data(shot, plasma, MIRNOV_PAD, coils)
-                part = kb.mirnov_data(shot, etrange, MIRNOV_PAD, coils, whole) if etrange is not None else None
+                whole = kio.mirnov_data(shot, plasma, MIRNOV_PAD, coils)
+                part = kio.mirnov_data(shot, etrange, MIRNOV_PAD, coils, whole) if etrange is not None else None
                 self.jobs.put(('coils', shot, coils, whole, part))
             except Exception as e:
                 self.jobs.put(('error', f'Mirnov coils not changed: {e}'))
@@ -1805,7 +1806,7 @@ class App:
                 with contextlib.redirect_stdout(buf), ThreadPoolExecutor(1) as pool:
                     if arr0 is None: src = pool.submit(kb.BesShot, shot, bes_channels(args.bes)) # during the timeline
                     if new_shot: # first, so that it is shown also when the BES data cannot be read
-                        d = kb.timeline_data(shot, args.efit, MIRNOV_PAD, coils)
+                        d = kio.timeline_data(shot, args.efit, MIRNOV_PAD, coils)
                         self.jobs.put(('timeline', shot, d))
                     arr, have1 = arr0, d.get('mirnov') if new_shot else have
                     if arr is None:
@@ -1821,13 +1822,13 @@ class App:
                             raise
                     ece, ece_err, prof = None, None, None
                     try:
-                        t, R, Te, names = kb.ece_data(shot, etrange, Rrange)
+                        t, R, Te, names = kio.ece_data(shot, etrange, Rrange)
                         ece, prof = (t, R, normalized(Te), names), (t, R, Te)
                     except Exception as e:
                         ece_err = str(e)
                     more, more_err = [None, prof], []
                     try:
-                        more[0] = kb.mirnov_data(shot, etrange, MIRNOV_PAD, coils, have1)
+                        more[0] = kio.mirnov_data(shot, etrange, MIRNOV_PAD, coils, have1)
                     except Exception as e:
                         more_err.append(f'Mirnov: {e}')
                     bes = BesData(arr, trange, args.norm)

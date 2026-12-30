@@ -21,6 +21,7 @@ import threading
 import numpy as np
 
 import kstar_io as kio                 # (sets sys.path for fluctana)
+from kstar_io import time_scale
 from geqdsk_dk3 import geqdsk_dk
 
 KSTAR_DIR = os.path.dirname(os.path.abspath(__file__))        # data/ next to this file
@@ -45,11 +46,6 @@ def local_gdir(shot, tree):
     """Directory of the g-files on the KSTAR server, or None."""
     d = f'/EFIT/EFIT_RUN/EFITDATA_{shot_to_year(shot):d}/{tree}/EXP{shot:06d}/'
     return d if os.path.isdir(d) else None
-
-
-def time_scale(tree):
-    """EFIT times are in ms, except the real-time EFIT (s) (geqdsk_dk_MDS.py)."""
-    return 1.0 if tree.upper().startswith('EFITRT') else 1e-3
 
 
 class Efit:
