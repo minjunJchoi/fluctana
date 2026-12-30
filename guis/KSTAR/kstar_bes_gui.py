@@ -2370,7 +2370,9 @@ class App:
         # image
         ax = self.img_ax
         ax.clear()
-        cm = matplotlib.colormaps['viridis' if positive else 'RdBu_r'].copy(); cm.set_bad('lightgray')
+        name = 'viridis' if positive else 'RdBu_r'
+        cm = (matplotlib.colormaps[name] if hasattr(matplotlib, 'colormaps') else matplotlib.cm.get_cmap(name)).copy() # colormaps : not in matplotlib older than 3.5
+        cm.set_bad('lightgray')
         interp = self.interp.get()
         out = interp_image(b.R, b.z, img, interp) if interp != 'none' else None
         if b.dead.all(): ax.text(0.5, 0.5, 'no BES signal' if b.auto_dead.all() else 'no BES channel in use', transform=ax.transAxes, ha='center', va='center')
