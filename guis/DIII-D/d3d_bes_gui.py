@@ -43,6 +43,8 @@ Window
           Spectrograms : Mirnov : cross power of two coils, or one coil. BES spectrogram : cross power of the reference and the comparison channel (blank : vertically
                    adjacent to the reference), or power of the reference channel;
                    without average : product with a threshold, as xspec() of fluctana; average, threshold, max. frequency, frequency step and color range are shared by BES and Mirnov
+                   [PLOT cross power, coherence, phase] : spectra of the reference and the comparison channel (dI/I or its
+                   envelope, 'Spectra of') over the BES time range, in a separate window (as fluctana_gui.py; plotted again : added for comparison)
           Te profile : absolute Te, or its relative change (Te - <Te>)/<Te>, <Te> : average over the ECE time range
           [?] of each group opens its help.
           A field is applied with Enter (or by leaving it, e.g. a click anywhere else); Data fields with [Load].
@@ -346,6 +348,20 @@ def radial_length(e, R, live, n, level=np.exp(-1)):
             side = [np.where(found[0], p, np.maximum(p, q)), np.where(found[1], q, np.maximum(p, q))]
         out[c] = np.mean(side, axis=0)
     return out
+
+
+def linear_spectra(x, y, fs, df):
+    """Spectra of the reference x and the comparison y with the functions of fluctana, as 'Lin. spec. anal.' of fluctana_gui.py :
+    frequency [kHz], cross power, coherence, cross phase [rad], number of segments. df : frequency step [Hz] (nearest power of 2 samples)"""
+    import specs as sp # here : it needs sklearn, which the viewer does not
+    nfft = max(16, int(2**np.round(np.log2(fs/df))))
+    if len(x) < nfft: raise ValueError(f'BES time range too short for this frequency step ({len(x)} samples, {nfft} needed)')
+    ax, X, wf = sp.fftbins(x, 1/fs, nfft, 'hann', 0.5)
+    _, Y, _ = sp.fftbins(y, 1/fs, nfft, 'hann', 0.5)
+    ok = np.any(X, axis=1)*np.any(Y, axis=1) # segments without signal : no coherence
+    if not ok.any(): raise ValueError('no signal')
+    X, Y = X[ok], Y[ok]
+    return ax*1e-3, 2*sp.cross_power(X, Y, wf), sp.coherence(X, Y), sp.cross_phase(X, Y), len(X) # 2 : one-sided
 
 
 def threshold(p, thres):
@@ -666,6 +682,14 @@ class BesData:
         out['env_clim'] = top if top > 0 else 1.0 # with a baseline : colours from 0 to this value
         return out
 
+    def unfiltered(self, k, despiked):
+        """dI/I of the channel index k in the BES time range, not filtered; despiked : without the radiation spikes."""
+        x = self.raw[k]
+        if despiked:
+            x, on = x.copy(), self.spike_at[0] == k
+            x[self.spike_at[1][on]] = self.spike_fix[on]
+        return x[self.tidx]
+
     def _length(self, e, win, dead):
         """Times [s], radial correlation length [cm] of the envelope (channel, time), upper colour limit; win : window [s]."""
         i = np.flatnonzero(self.tidx)
@@ -932,7 +956,9 @@ The choices are kept for each shot until the program is closed.""",
 
 The raw data stay in memory and every change is computed from them, so the
 band can be widened again without [Load].
-The filter is used by every quantity.
+The filter is used by every quantity. The spectrograms use neither the filter nor the
+spike removal ; [PLOT cross power, coherence, phase] uses the spike removal,
+and the filter for the envelope only.
 """ + FIELD_HELP,
     'Quantity (image & traces)': """Quantity shown in BOTH the BES image and the BES traces. The trace of a channel
 at the selected time (red line) is the value of that channel in the image.
@@ -1072,6 +1098,27 @@ dashed lines show the filter band. They share the time axis of the traces.
                           but strong ones saturate. Higher low : darker background.
                           Not used by a cross power with Cross average 0 : its
                           colours run from min + 0.3 x (max - min) to max
+
+  [PLOT cross power, coherence, phase]   spectra of the reference and the comparison
+  channel in a separate window, as 'Lin. spec. anal.' of fluctana_gui.py.
+    Spectra of    signal, over the BES time range of Data ; Quantity does not change it
+                  dI/I     : not filtered
+                  envelope : |hilbert(filtered dI/I)| of the band of Filter, for the slow
+                             modulation of the fluctuation level ; 'Envelope low pass' and
+                             'Baseline' are not used. Take a smaller Frequency step
+                             (e.g. 0.1 kHz) and a longer BES time range
+                  both without the radiation spikes if 'Remove radiation spikes' is on
+    segments      hann window, overlap 0.5, length from Frequency step (nearest power of
+                  2 samples). The average is over all segments : a longer time range has
+                  less noise. Cross average and Threshold are not used
+    cross power   |<X Y*>|, X : reference, Y : comparison channel
+    coherence     |<X Y*/(|X||Y|)>|, normalized in each segment as in fluctana. Dashed :
+                  1/sqrt(number of segments), the level of channels that are not coherent
+    cross phase   phase of <X Y*> [rad]
+  Max. frequency is the first view ; the toolbar shows the other frequencies. While the
+  window is open, another signal, channel, time range, shot, step
+  or spike removal is added to the plots.
+  [Clear] removes all spectra.
 """ + FIELD_HELP,
     'Te profile': """ECE Te profile at the selected time (left of the BES image).
 
@@ -1160,6 +1207,7 @@ class App:
         self.vars, self.ents, self.applied = {}, {}, {}
         self.to_viewer = False # open the Viewer tab after the load
         self.help_win = None
+        self.lin_win, self.lin_keys = None, [] # window of the spectra, and what is plotted there
         self.filter_pending = False
 
         self._build_left()
@@ -1304,6 +1352,14 @@ class App:
         for r, k in enumerate(('cmp', 'cavg', 'thres', 'sfmax', 'sdf'), start=1):
             self._field(g, r, k)
         self._range_field(g, 6, 'Color range', width=5, keys=('pL', 'pH'))
+        ttk.Button(g, text='PLOT cross power, coherence, phase', command=self.plot_spectra).grid(
+            row=8, column=0, columnspan=3, sticky='we', pady=(2, 0))
+        self.lin_mode = tk.StringVar(value='dI/I') # signal of the spectra, not related to Quantity
+        f = ttk.Frame(g)
+        f.grid(row=7, column=0, columnspan=3, sticky='w', pady=(4, 0))
+        ttk.Label(f, text='Spectra of').pack(side='left', padx=(2, 8))
+        for val in ('dI/I', 'envelope'):
+            ttk.Radiobutton(f, text=val, value=val, variable=self.lin_mode).pack(side='left', padx=(0, 10))
 
         self.mode = tk.StringVar(value=args.mode)
         self.interp = tk.StringVar(value=args.interp)
@@ -2489,6 +2545,71 @@ class App:
             draw(self.ref_ax, 'ref', f'#{self.shot} {self.spec_options(b.arr)[-1]}, not filtered', bes, self.frange())
             self._ref_key = ref_key
         for ln in self.spec_lines.values(): ln.set_xdata([t, t])
+
+    def plot_spectra(self):
+        """Cross power, coherence and cross phase of the reference and the comparison channel over the BES time range :
+        dI/I (not filtered), or the envelope of the filtered dI/I (before 'Envelope low pass' and the baseline)."""
+        b = self.bes
+        if b is None: self.set_status('Spectra: no BES data loaded', 'error'); return
+        k, k2 = b.arr.pair(self.value('ref'), self.value('cmp'), True)
+        if k == k2: self.set_status('Spectra: choose a comparison channel different from the reference', 'error'); return
+        if self.lin_mode.get() == 'envelope': # as computed by the last filter job
+            despiked, name = b.options[1], 'envelope of ' + ('dI/I' if self.ftext() == 'none' else self.ftext())
+            x, y = (b.env_abs[j][b.tidx] for j in (k, k2))
+        else:
+            despiked, name = self.despike.get(), 'dI/I'
+            x, y = (b.unfiltered(j, despiked) for j in (k, k2))
+        try:
+            out = linear_spectra(x, y, b.fs, self.value('sdf')*1e3)
+        except (ValueError, ImportError) as e:
+            self.set_status(f'Spectra: {e}', 'error'); return
+        if self.lin_win is None or not self.lin_win.winfo_exists(): self._spectra_window()
+        f, *spectra, num = out
+        label = f'#{self.shot} {b.clist[k]}-{b.clist[k2]} {name}, {b.time[0]:.4f}-{b.time[-1]:.4f} s, {num} segments' + (', spikes removed' if despiked else '')
+        key = (label, len(f))
+        if key not in self.lin_keys: # else : plotted already
+            color = f'C{len(self.lin_keys) % 10}'
+            self.lin_keys.append(key)
+            for ax, y in zip(self.lin_axes, spectra): ax.plot(f[1:], y[1:], '-', color=color, lw=1, label=label) # 0 : average removed
+            self.lin_axes[1].axhline(1/np.sqrt(num), color=color, ls='--', lw=0.8)
+            self.lin_axes[0].legend(fontsize=7, loc='lower left', bbox_to_anchor=(0, 1), frameon=False, borderaxespad=0.2) # above the panel
+            self.lin_canvas.figure.subplots_adjust(top=max(0.6, 0.97 - 0.018*len(self.lin_keys)))
+        self.lin_axes[0].set_xlim(0, min(self.value('sfmax'), f[-1]))
+        self.lin_toolbar.update() # Home : this view
+        self.lin_canvas.draw_idle()
+        self.lin_win.lift()
+        unused = [b.clist[j] for j in (k, k2) if b.dead[j]]
+        self.set_status(f'Spectra: {label}, step {f[1]:.3g} kHz' + (f' ({", ".join(unused)} not in use)' if unused else ''), 'warn' if unused else 'info')
+
+    def _spectra_window(self):
+        win = self.lin_win = tk.Toplevel(self.root)
+        win.title('BES spectra')
+        win.geometry('646x697')
+        win.bind('<Escape>', lambda e: win.destroy())
+        fig = Figure(figsize=(6.4, 6.4))
+        self.lin_canvas = FigureCanvasTkAgg(fig, master=win)
+        bar = ttk.Frame(win, padding=(4, 0))
+        bar.pack(side='bottom', fill='x')
+        self.lin_toolbar = Toolbar(self.lin_canvas, bar, pack_toolbar=False)
+        self.lin_toolbar.pack(side='left', fill='x', expand=True)
+        ttk.Button(bar, text='Clear', command=self._clear_spectra).pack(side='right')
+        self.lin_canvas.get_tk_widget().pack(fill='both', expand=True)
+        fig.subplots_adjust(left=0.12, right=0.97, top=0.95, bottom=0.07, hspace=0.08)
+        self.lin_axes = fig.subplots(3, 1, sharex=True)
+        self._clear_spectra()
+
+    def _clear_spectra(self):
+        self.lin_keys = []
+        for ax, name in zip(self.lin_axes, ('Cross power', 'Coherence', 'Cross phase [rad]')):
+            ax.clear()
+            ax.set_ylabel(name)
+            ax.grid(alpha=0.3)
+            ax.tick_params(labelbottom=ax is self.lin_axes[2])
+        self.lin_axes[0].set_yscale('log')
+        self.lin_axes[1].set_ylim(0, 1)
+        self.lin_axes[2].set_ylim(-np.pi, np.pi)
+        self.lin_axes[2].set_xlabel('Frequency [kHz]')
+        self.lin_canvas.draw_idle()
 
     def plot_profile(self, t):
         """ECE Te profile at the time t."""

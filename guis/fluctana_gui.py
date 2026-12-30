@@ -34,12 +34,16 @@ FAVORITES = os.path.expanduser('~/.fluctana_gui.json') # favorite shots, written
 FULL_HELP = 'Check if users are working with the complex valued diagnostics data or doing some analyses which require the full spectrum.'
 NODE_HELP = 'Use the MDSplus node name for data archived in the MDSplus server.'
 
+# default channels of each diagnostics (example of the tutorial) ; empty for the others
+DEFAULT_CHANNELS = {('ref', 'ECEI_GT'): ['ECEI_GT1202', 'ECEI_GT1203'], ('target', 'ECEI_GT'): ['ECEI_GT1302', 'ECEI_GT1303']}
+
 
 def initial_settings():
-    # SettingsNamelist.txt of the OMFIT module (parts used in the GUI), except analysisTime in [s]
+    # SettingsNamelist.txt of the OMFIT module (parts used in the GUI), except analysisTime in [s] and the default channels
     return {
         'EXPERIMENT': {'device': 'KSTAR', 'shot': 23359},
-        'DIAG': {'ref_diagnostics': 'ECEI_GT', 'ref_channels': [], 'target_diagnostics': 'ECEI_GT', 'target_channels': []},
+        'DIAG': {'ref_diagnostics': 'ECEI_GT', 'ref_channels': list(DEFAULT_CHANNELS['ref', 'ECEI_GT']),
+                 'target_diagnostics': 'ECEI_GT', 'target_channels': list(DEFAULT_CHANNELS['target', 'ECEI_GT'])},
         'ANALYSIS': {
             'checkParameters': {'sample_diagnostics': 'ECEI_GT', 'sample_channels': [], 'sample_ch1': ['MC1T05'], 'sample_ch2': ['MC1T06']},
             'basicParameters': {
@@ -273,6 +277,7 @@ class FluctanaGUI:
                 self.location(desc)[f'{desc}_diagnostics'] = next(d for d in (last, old, first) if d in options)
                 diag.refresh()
                 channels.set(self.memory.get((device, desc, diag.get()), []))
+            channels.default = DEFAULT_CHANNELS.get((desc, diag.get()), []) # for the D button
 
     def change_diag(self, desc, old):
         # store and restore the selected channels of each diagnostics
@@ -283,7 +288,8 @@ class FluctanaGUI:
         except GuiError as e:
             print(e)
         self.memory[(device, desc, old)] = list(channels.get())
-        channels.set(self.memory.get((device, desc, diag.get()), []))
+        channels.default = DEFAULT_CHANNELS.get((desc, diag.get()), []) # for the D button
+        channels.set(self.memory.get((device, desc, diag.get()), channels.default))
 
     def select_channels(self, desc, operation):
         def diag(p): # after the entries are read
