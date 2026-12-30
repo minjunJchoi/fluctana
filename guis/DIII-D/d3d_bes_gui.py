@@ -7,7 +7,7 @@ DIII-D BES image viewer with slow ECE time traces (Tk GUI)
 
 Data are read by diiiddata.py (slow ECE) and diiidbes.py (BES) of fluctana/dev, two folders above this file,
 from the local hdf5 files (or MDSplus with omfit_classes). Another fluctana path : -fluctana or FLUCTANA_PATH.
-Figures (save button of the toolbar) go to the folder figs next to this file.
+Figures (save button of the toolbar) go to the folder figs next to this file (~/fluctana_figs if it cannot be written).
 
 Window
   bottom: status bar (errors red, warnings orange); below the plots : selected time [s], step [us], play
@@ -91,7 +91,7 @@ import numpy as np
 import h5py
 
 HERE = os.path.dirname(os.path.abspath(__file__)) # fluctana/dev/guis/DIII-D
-FIG_DIR = os.path.join(HERE, 'figs') # saved figures
+FIG_DIR = os.path.join(HERE, 'figs') if os.access(HERE, os.W_OK) else os.path.expanduser('~/fluctana_figs') # saved figures (in the home folder for users of a shared installation)
 
 parser = argparse.ArgumentParser(description="DIII-D BES image viewer with slow ECE")
 parser.add_argument("-shot", type=int, default=203012, help="shot number")

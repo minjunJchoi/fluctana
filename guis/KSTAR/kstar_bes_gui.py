@@ -9,7 +9,7 @@ KSTAR BES image viewer with ECE time traces (Tk GUI) ; the KSTAR version of DIII
 Data are read by kstar_bes.py : BES from the hdf5 file of fluctana/dev/kstarbes.py if there is one, else from MDSplus;
 ECE, Mirnov coils, EFIT and the plasma parameters by kstar_io.py from MDSplus. It needs kstar_bes.py and kstar_io.py next to
 this file, and fluctana/dev two folders above (another path : $FLUCTANA_DIR).
-Figures (save button of the toolbar) go to the folder figs next to this file.
+Figures (save button of the toolbar) go to the folder figs next to this file (~/fluctana_figs if it cannot be written).
 BES array : 4 rows (vertical) x 16 columns (radial). Channel BES_vvrr : row vv (01 : lowest), column rr (01 : smallest R).
 All BES channels of a shot are read once, when the shot is loaded, and stay in memory : another time range is fast.
 
@@ -93,7 +93,7 @@ import numpy as np
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__)) # fluctana/dev/guis/KSTAR
-FIG_DIR = os.path.join(HERE, 'figs') # saved figures
+FIG_DIR = os.path.join(HERE, 'figs') if os.access(HERE, os.W_OK) else os.path.expanduser('~/fluctana_figs') # saved figures (in the home folder for users of a shared installation)
 
 parser = argparse.ArgumentParser(description="KSTAR BES image viewer with ECE")
 parser.add_argument("-shot", type=int, default=28743, help="shot number")

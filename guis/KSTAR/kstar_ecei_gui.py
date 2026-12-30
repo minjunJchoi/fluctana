@@ -13,7 +13,7 @@ all options of the analysis (filter, quantity, image, spectrograms ...) are shar
 Data are read by kstar_ecei.py : the hdf5 files of kstarecei.py and kstareceirt.py, else MDSplus (shot > 35000);
 ECE, Mirnov coils, EFIT and the plasma parameters by kstar_io.py from MDSplus. It needs kstar_ecei.py and kstar_io.py
 next to this file, and fluctana/dev two folders above (another path : $FLUCTANA_DIR).
-Figures (save button of the toolbar) go to the folder figs next to this file.
+Figures (save button of the toolbar) go to the folder figs next to this file (~/fluctana_figs if it cannot be written).
 Channel ECEI_<dev>vvff : row vv (01-24, vertical), column ff (01-08, radial; 01 : largest R).
 Only the ECEI time range is read (a whole shot is about 5 GB per device) : another time range takes some seconds.
 
@@ -56,7 +56,7 @@ import numpy as np
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__)) # fluctana/dev/guis/KSTAR
-FIG_DIR = os.path.join(HERE, 'figs') # saved figures
+FIG_DIR = os.path.join(HERE, 'figs') if os.access(HERE, os.W_OK) else os.path.expanduser('~/fluctana_figs') # saved figures (in the home folder for users of a shared installation)
 
 parser = argparse.ArgumentParser(description="KSTAR ECEI image viewer (3 devices) with ECE")
 parser.add_argument("-shot", type=int, default=13728, help="shot number (default: a rotating mode of 10.6 kHz, seen by the three devices)")
